@@ -1,0 +1,115 @@
+{
+ "A": {
+  "single_row_autocommit": {
+   "n": 300,
+   "p50_ms": 8.57,
+   "p90_ms": 9.19,
+   "p99_ms": 14.13,
+   "mean_ms": 8.87
+  },
+  "batch100_autocommit": {
+   "n": 100,
+   "p50_ms": 9.25,
+   "p90_ms": 10.99,
+   "p99_ms": 14.13,
+   "mean_ms": 9.63
+  },
+  "round_trip": {
+   "n": 300,
+   "p50_ms": 0.47,
+   "p90_ms": 0.57,
+   "p99_ms": 0.78,
+   "mean_ms": 0.49
+  },
+  "batch100_in_one_txn": {
+   "n": 100,
+   "p50_ms": 1.06,
+   "p90_ms": 1.35,
+   "p99_ms": 1.6,
+   "mean_ms": 1.08
+  },
+  "final_commit_ms": 17.33,
+  "sweep": [
+   {
+    "rows_per_commit": 1,
+    "commits": 10000,
+    "total_ms": 88245.9,
+    "rows_per_s": 113
+   },
+   {
+    "rows_per_commit": 10,
+    "commits": 1000,
+    "total_ms": 8427.6,
+    "rows_per_s": 1186
+   },
+   {
+    "rows_per_commit": 100,
+    "commits": 100,
+    "total_ms": 902.0,
+    "rows_per_s": 11086
+   },
+   {
+    "rows_per_commit": 1000,
+    "commits": 10,
+    "total_ms": 634.8,
+    "rows_per_s": 15753
+   },
+   {
+    "rows_per_commit": 10000,
+    "commits": 1,
+    "total_ms": 83.1,
+    "rows_per_s": 120300
+   }
+  ]
+ },
+ "B": [
+  {
+   "round": 1,
+   "acked_at_kill_request": 30800,
+   "commits_at_kill_request": 308,
+   "acked_final": 32100,
+   "db_rows_this_round": 32200,
+   "durable": true,
+   "atomic": true,
+   "partial_batches": 0,
+   "restart_s": 3.83
+  },
+  {
+   "round": 2,
+   "acked_at_kill_request": 32100,
+   "commits_at_kill_request": 321,
+   "acked_final": 33500,
+   "db_rows_this_round": 33600,
+   "durable": true,
+   "atomic": true,
+   "partial_batches": 0,
+   "restart_s": 3.83
+  },
+  {
+   "round": 3,
+   "acked_at_kill_request": 31500,
+   "commits_at_kill_request": 315,
+   "acked_final": 32700,
+   "db_rows_this_round": 32800,
+   "durable": true,
+   "atomic": true,
+   "partial_batches": 0,
+   "restart_s": 3.79
+  }
+ ],
+ "C": {
+  "C1_small": {
+   "rows_written": 3000,
+   "load_s": 0.31,
+   "rows_after": 3000,
+   "restart_s": 3.29,
+   "graceful_stop_s": 1.14
+  },
+  "C2_large": {
+   "rows_written": 300000,
+   "load_s": 34.97,
+   "rows_after": 300000,
+   "restart_s": 3.81
+  }
+ }
+}

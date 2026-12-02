@@ -1,0 +1,45 @@
+{
+ "commit_cost": {
+  "autocommit_30_batches_ms": 514.9,
+  "per_commit_ms": 17.16,
+  "one_txn_ms": 40.6
+ },
+ "uncommitted_visible": {
+  "other_session": 0,
+  "own_session": 500
+ },
+ "crash": {
+  "rows_before": 6000,
+  "rows_after": 6000,
+  "uncommitted_after": 0,
+  "incomplete_batches": [
+   [
+    0
+   ]
+  ],
+  "port_after_s": 2.5,
+  "first_query_after_kill_s": 2.79
+ },
+ "crash2": {
+  "rows_after": 6000,
+  "port_after_s": 2.5,
+  "first_query_after_kill_s": 2.78
+ },
+ "graceful": {
+  "stop_output": "SIGTERM -> 1721 / stopped after 2s",
+  "port_after_s": 3.0,
+  "rows_after": 6000
+ },
+ "replay_log": [
+  "[2026-12-02 21:27:39.183722] INFO  [STORAGE] resize_local_device (ob_object_manager.cpp:229) [1834][seekdb][Y0-0000000000000001-0-0] [lt=52] succeed to resize local device(super_block={header:{version:1, magic:1018, body_size:81, body_crc:1994532631}, body:{Type:\"ObServerSuperBlockBody\", create_timestamp:1796218044238126, modify_timestamp:1796218044238126, macro_block_size:2097152, total_macro_block_count:1024, total",
+  "[2026-12-02 21:27:39.894003] INFO  print (ob_server_config.cpp:134) [1834][seekdb][Y0-0000000000000001-0-0] [lt=1] | _allow_skip_replay_redo_after_detete_tablet = False",
+  "[2026-12-02 21:27:39.906177] INFO  [STORAGE] update_id_meta (ob_ls_meta.cpp:408) [1875][T1_ApplySrv0][Y0-0000000000000000-0-0] [lt=0] update id meta(ret=0, service_type=0, limited_id=1796218094735200000, latest_scn={val:1796218084735200000, v:0}, *this={ls_persistent_state:{state:1}, clog_checkpoint_scn:{val:1, v:0}, clog_base_lsn:{lsn:0}, restore_status:{status_:0}, replayable_point:{val:18446744073709551615, v:3}, ",
+  "[2026-12-02 21:27:40.186206] INFO  [SHARE.SCHEMA] retrieve_table_schema (ob_schema_retrieve_utils.ipp:103) [1834][seekdb][Y0-0000000000000000-0-0] [lt=8] retrieve table schema(ret=0, ret=\"OB_SUCCESS\", table_schema={database_id:201001, table_id:12281, association_table_id:18446744073709551615, in_offline_ddl_white_list:false, table_name:\"__all_virtual_replay_stat\", session_id:0, index_type:0, table_type:2, table_mode:",
+  "[2026-12-02 21:27:40.196243] INFO  [STORAGE] update_id_meta (ob_ls_meta.cpp:408) [1875][T1_ApplySrv0][Y0-0000000000000000-0-0] [lt=2] update id meta(ret=0, service_type=1, limited_id=4000001, latest_scn={val:1796218084735200001, v:0}, *this={ls_persistent_state:{state:1}, clog_checkpoint_scn:{val:1, v:0}, clog_base_lsn:{lsn:0}, restore_status:{status_:0}, replayable_point:{val:18446744073709551615, v:3}, tablet_chang",
+  "[2026-12-02 21:27:40.228589] INFO  [SHARE.SCHEMA] retrieve_table_schema (ob_schema_retrieve_utils.ipp:103) [1834][seekdb][Y0-0000000000000000-0-0] [lt=14] retrieve table schema(ret=0, ret=\"OB_SUCCESS\", table_schema={simple_table_schema:{database_id:201001, table_id:12281, association_table_id:18446744073709551615, in_offline_ddl_white_list:false, table_name:\"__all_virtual_replay_stat\", session_id:0, index_type:0, tab"
+ ],
+ "checkpoint_log": [
+  "/bin/bash: line 1: do_checkpoint: command not found",
+  "/bin/bash: line 1: checkpoint_scn: command not found"
+ ]
+}
