@@ -1,0 +1,76 @@
+OK   tmp table
+FAIL M=2: [1235] this value of vector index m is not supported
+FAIL M=4: [1235] this value of vector index m is not supported
+OK   M=5
+OK     drop
+OK   M=6
+OK     drop
+OK   M=7
+OK     drop
+OK   M=8
+OK     drop
+OK   M=10
+OK     drop
+OK   M=12
+OK     drop
+OK   M=16
+OK     drop
+OK   M=24
+OK     drop
+OK   M=32
+OK     drop
+OK   M=48
+OK     drop
+OK   M=64
+OK     drop
+OK   M=96
+OK     drop
+FAIL M=128: [1235] the vector index params ef_construction less than or equal to m value is not supported
+FAIL M=256: [1235] this value of vector index m is not supported
+accepted M: [5, 6, 7, 8, 10, 12, 16, 24, 32, 48, 64, 96]
+FAIL EF_CONSTRUCTION=1: [1235] this value of vector index ef_construction is not supported
+FAIL EF_CONSTRUCTION=8: [1235] the vector index params ef_construction less than or equal to m value is not supported
+FAIL EF_CONSTRUCTION=16: [1235] the vector index params ef_construction less than or equal to m value is not supported
+OK   EF_CONSTRUCTION=32
+OK     drop
+OK   EF_CONSTRUCTION=64
+OK     drop
+OK   EF_CONSTRUCTION=100
+OK     drop
+OK   EF_CONSTRUCTION=200
+OK     drop
+OK   EF_CONSTRUCTION=500
+OK     drop
+OK   EF_CONSTRUCTION=1000
+OK     drop
+FAIL EF_CONSTRUCTION=4000: [1235] this value of vector index ef_construction is not supported
+accepted EF_CONSTRUCTION: [32, 64, 100, 200, 500, 1000]
+OK   EF_SEARCH in WITH
+OK   show create: (('vt', "CREATE TABLE `vt` (\n  `id` bigint(20) NOT NULL,\n  `emb` VECTOR(4) DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  VECTOR KEY `vi` (`emb`) WITH (DISTANCE=L2, TYPE=HNSW, M=16, EF_CONSTRUCTION=100, EF_SEARCH=64, LIB=VSAG) BLOCK_SIZE 16384\n) ORGANIZATION INDEX DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' BLOCK_SIZE = 16384 TABLET_SIZE = 134217728 PCTFREE = 0"),)
+OK   drop
+FAIL SYNC_MODE=ASYNC: [1235] hnsw vector index on non-heap table setting sync_mode=ASYNC is not supported
+FAIL   insert: [1146] Table 'ob_exp.vt' doesn't exist
+FAIL   index info: [1054] Unknown column 'other_info' in 'field list'
+FAIL drop: [1051] Unknown table 'ob_exp.vt'
+OK   SYNC_MODE=IMMEDIATE
+OK   drop
+OK   heap table (no primary key) + HNSW
+OK     insert
+FAIL   index info: [1054] Unknown column 'other_info' in 'field list'
+OK     approx: (('[1,1,1,1]', 1),)
+OK   drop
+OK   HNSW_SQ
+OK   drop
+OK   HNSW_BQ
+OK   drop
+FAIL IVF_PQ: [1235] ivf_pq vector index param m not set is not supported
+FAIL drop: [1051] Unknown table 'ob_exp.vt'
+OK   IVF_FLAT NLIST values
+OK   drop
+OK   DISTANCE=INNER_PRODUCT
+OK   drop
+OK   DISTANCE=COSINE
+OK   drop
+OK   variables: (('ob_hnsw_ef_search', '64'), ('ob_hnsw_extra_info_max_size', '1024'))
+OK   variables nprobes: (('ob_ivf_nprobes', '8'),)
+OK   parameters vector: (('observer', 'vector_index_memory_saving_mode', 'BOOL', 'True', 'Specifies whether to enable the vector index memory saving mode. This can reduce the memory used by the partition table vector index rebuild.', 'RUNTIME', 'CLUSTER', 'DEFAULT', 'DYNAMIC_EFFECTIVE', 'True', 1), ('observer', 'vector_index_optimize_duty_time', 'STRING', '[24:00:00, 24:00:00]', 'A runtime range bounded by start time and end time for vector index background task, e.g., [23:00:00, 24:00:00]', 'OBSERVER', 'CLUSTER', 'DEFAULT', 'DYNAMIC_EFFECTIVE', '[24:00:00, 24:00:00]', 1), ('observer', 'vector_memory_limit', 'CAPACITY', '0M', 'the maximum memory used by the vector module. 0 derives the limit from memory_budget. The automatic value is 50% of memory_budget. Range: [0M,).', 'RUNTIME', 'CLUSTER', 'DEFAULT', 'DYNAMIC_EFFECTIVE', '0M', 1))

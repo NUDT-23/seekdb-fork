@@ -1,0 +1,46 @@
+--- (a) one table, three ways of sending the same shape of query
+  first ever (hard parse + plan cache insert)      14.21 ms
+  same text again (plan cache hit)                  1.55 ms
+  new literal (hard parse)                          7.78 ms
+  200 x new literal, client side: p50 1.23 ms  p99 3.84 ms
+   trace: com_query_process | 2026-12-03 12:14:44.722428 | 0.683 ms
+   trace: ├── mpquery_single_stmt | 2026-12-03 12:14:44.722428 | 0.683 ms
+   trace:     ├── sql_compile | 2026-12-03 12:14:44.722430 | 0.014 ms
+   trace:     ├── sql_execute | 2026-12-03 12:14:44.722444 | 0.661 ms
+   trace:         ├── open | 2026-12-03 12:14:44.722444 | 0.008 ms
+   trace:         ├── response_result | 2026-12-03 12:14:44.722452 | 0.640 ms
+   trace:         ├── close | 2026-12-03 12:14:44.723093 | 0.012 ms
+--- (b) PREPARE / EXECUTE with a user variable
+  400 x SET @v + EXECUTE (2 round trips): p50 1.70 ms  p99 2.30 ms
+  400 x EXECUTE alone (same vector, 1 round trip): p50 1.08 ms  p99 1.90 ms
+--- (c) vector index info: columns and counters
+  columns: ['rowkey_vid_table_id', 'vid_rowkey_table_id', 'inc_index_table_id', 'vbitmap_table_id', 'snapshot_index_table_id', 'data_table_id', 'rowkey_vid_tablet_id', 'vid_rowkey_tablet_id', 'inc_index_tablet_id', 'vbitmap_tablet_id', 'snapshot_index_tablet_id', 'data_tablet_id', 'statistics', 'sync_info']
+   {'rowkey_vid_table_id': '-1', 'vid_rowkey_table_id': '-1', 'inc_index_table_id': '503367', 'vbitmap_table_id': '503368', 'snapshot_index_table_id': '503369', 'data_table_id': '503366', 'rowkey_vid_tablet_id': '0', 'vid_rowkey_tablet_id': '0', 'inc_index_tablet_id': '203366', 'vbitmap_tablet_id': '203367', 'snapshot_index_tablet_id': '203368', 'data_tablet_id': '203365', 'statistics': 'is_complete=1;param={type:0, lib:0, dist_algorithm:0, dim:128, m:16, ef_construction:200, ef_search:64, nlist:0, sample_per_nlist:0, extra_info_max_size:0, extra_info_actual_size:0, refine_type:0, bq_bits_query:32, refine_k:"4.000000000e+00", bq_use_fht:false, sync_interval_type:2, sync_interval_value:10, sync_mode_async:false, endpoint:"", nbits:0, prune:false, refine:false, ob_sparse_drop_ratio_build:"0.000000000e+00", window_size:60000, ob_sparse_drop_ratio_search:"0.000000000e+00", similarity_threshold:"0.000000000e+00"};snap_index_type=9;ref_cnt=3;idle_cnt=0;index=__idx_503366_vi;incr_data.scn=0;vbitmap_data.scn=0;snap_data.scn=0;all_index_mem_used=39511962;all_index_bitmap_used=4558;'} | counters: incr_cnt=0;vbitmap_cnt=0;snap_cnt=0;sync_total_cnt=0;sync_fail_cnt=0; | sync: sync_total_cnt=0;sync_fail_cnt=0;
+   {'rowkey_vid_table_id': '503342', 'vid_rowkey_table_id': '503343', 'inc_index_table_id': '503360', 'vbitmap_table_id': '503361', 'snapshot_index_table_id': '503362', 'data_table_id': '503340', 'rowkey_vid_tablet_id': '203341', 'vid_rowkey_tablet_id': '203342', 'inc_index_tablet_id': '203359', 'vbitmap_tablet_id': '203360', 'snapshot_index_tablet_id': '203361', 'data_tablet_id': '203339', 'statistics': 'is_complete=1;param={type:0, lib:0, dist_algorithm:0, dim:128, m:16, ef_construction:200, ef_search:64, nlist:0, sample_per_nlist:0, extra_info_max_size:0, extra_info_actual_size:0, refine_type:0, bq_bits_query:32, refine_k:"4.000000000e+00", bq_use_fht:false, sync_interval_type:2, sync_interval_value:10, sync_mode_async:false, endpoint:"", nbits:0, prune:false, refine:false, ob_sparse_drop_ratio_build:"0.000000000e+00", window_size:60000, ob_sparse_drop_ratio_search:"0.000000000e+00", similarity_threshold:"0.000000000e+00"};snap_index_type=0;ref_cnt=3;idle_cnt=0;index=__idx_503340_vi;incr_data.scn=0;vbitmap_data.scn=0;snap_data.scn=0;all_index_mem_used=39511962;all_index_bitmap_used=4558;'} | counters: incr_cnt=2000;vbitmap_cnt=0;snap_cnt=50000;sync_total_cnt=0;sync_fail_cnt=0; | sync: sync_total_cnt=0;sync_fail_cnt=0;
+   {'rowkey_vid_table_id': '-1', 'vid_rowkey_table_id': '-1', 'inc_index_table_id': '-1', 'vbitmap_table_id': '-1', 'snapshot_index_table_id': '-1', 'data_table_id': '-1', 'rowkey_vid_tablet_id': '0', 'vid_rowkey_tablet_id': '0', 'inc_index_tablet_id': '204258', 'vbitmap_tablet_id': '204259', 'snapshot_index_tablet_id': '204260', 'data_tablet_id': '204257', 'statistics': 'is_complete=0;param={type:0, lib:0, dist_algorithm:0, dim:4, m:16, ef_construction:100, ef_search:64, nlist:0, sample_per_nlist:0, extra_info_max_size:0, extra_info_actual_size:0, refine_type:0, bq_bits_query:32, refine_k:"4.000000000e+00", bq_use_fht:false, sync_interval_type:2, sync_interval_value:10, sync_mode_async:false, endpoint:"", nbits:0, prune:false, refine:false, ob_sparse_drop_ratio_build:"0.000000000e+00", window_size:60000, ob_sparse_drop_ratio_search:"0.000000000e+00", similarity_threshold:"0.000000000e+00"};snap_index_type=9;ref_cnt=3;idle_cnt=0;incr_data.scn=0;vbitmap_data.scn=0;snap_data.scn=0;all_index_mem_used=39511962;all_index_bitmap_used=4558;'} | counters: incr_cnt=0;vbitmap_cnt=0;snap_cnt=0;sync_total_cnt=0;sync_fail_cnt=0; | sync: sync_total_cnt=0;sync_fail_cnt=0;
+Traceback (most recent call last):
+  File "C:\Data\projects\ob-competition-2026\finals\exp\probe_vector3.py", line 75, in <module>
+    print("  index names:", val("SELECT index_name, index_type, table_id FROM oceanbase.__all_virtual_table_index WHERE index_type IN (5, 6, 7, 8, 9) OR data_table_id IN (SELECT table_id FROM oceanbase.__all_virtual_table WHERE table_name IN ('v_hnsw', 'v_ivf', 'v_async'))") if True else "")
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Data\projects\ob-competition-2026\finals\exp\probe_vector3.py", line 17, in val
+    k.execute(sql)
+  File "C:\Data\projects\ob-competition-2026\.venv\Lib\site-packages\pymysql\cursors.py", line 159, in execute
+    result = self._query(query)
+             ^^^^^^^^^^^^^^^^^^
+  File "C:\Data\projects\ob-competition-2026\.venv\Lib\site-packages\pymysql\cursors.py", line 330, in _query
+    conn.query(q)
+  File "C:\Data\projects\ob-competition-2026\.venv\Lib\site-packages\pymysql\connections.py", line 582, in query
+    self._affected_rows = self._read_query_result(unbuffered=unbuffered)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Data\projects\ob-competition-2026\.venv\Lib\site-packages\pymysql\connections.py", line 847, in _read_query_result
+    result.read()
+  File "C:\Data\projects\ob-competition-2026\.venv\Lib\site-packages\pymysql\connections.py", line 1245, in read
+    first_packet = self.connection._read_packet()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Data\projects\ob-competition-2026\.venv\Lib\site-packages\pymysql\connections.py", line 803, in _read_packet
+    packet.raise_for_error()
+  File "C:\Data\projects\ob-competition-2026\.venv\Lib\site-packages\pymysql\protocol.py", line 219, in raise_for_error
+    err.raise_mysql_exception(self._data)
+  File "C:\Data\projects\ob-competition-2026\.venv\Lib\site-packages\pymysql\err.py", line 154, in raise_mysql_exception
+    raise errorclass(errno, errval, sqlstate=sqlstate)
+pymysql.err.ProgrammingError: (1146, "Table 'oceanbase.__all_virtual_table' doesn't exist")
