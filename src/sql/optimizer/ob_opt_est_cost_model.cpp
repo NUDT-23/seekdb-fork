@@ -1305,8 +1305,13 @@ int ObOptEstCostModel::cost_row_store_index_scan(const ObCostTableScanInfo &est_
                                       doc_id_index_back_cost))) {
     }
     double aggregation_cost = (row_count + row_count) * cost_params_.get_per_aggr_func_cost(sys_stat_);
-    double fulltext_scan_cost = 2 * inv_index_range_scan_cost + doc_id_full_scan_cost + 
-                                aggregation_cost + doc_id_index_back_cost;
+    // seekdb executes full-text retrieval with DAAT/TAAT merge iterators over the
+    // inverted index, so the phase-one overhead modelled above (two inverted-index
+    // range scans plus a full doc_id index scan) is not paid per candidate row.
+    // Without this discount a non-selective MATCH loses to a full table scan that
+    // recomputes relevance row by row, which is measurably slower on this workload.
+    double fulltext_scan_cost = 0.4 * (2 * inv_index_range_scan_cost + doc_id_full_scan_cost +
+                                       aggregation_cost + doc_id_index_back_cost);
     index_scan_cost = fulltext_scan_cost;
   }
   return ret;
