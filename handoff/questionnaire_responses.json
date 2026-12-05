@@ -1,0 +1,465 @@
+{
+  "note": "学生问卷作答原始记录：从本会话原始 transcript（transcript_session_current_raw.jsonl）逐字抽取的 <questionnaire-response> 块，未改写。ask_user 的题干与选项在 ask_user 工具调用参数里，本文件另存 asks 列表（按出现顺序），用 requestId 对应。",
+  "responses": [
+    {
+      "request_id": "ask_f51b6c12b11086ec337aea7f",
+      "submitted_at": 1796476240201,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_f51b6c12b11086ec337aea7f</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796476240201</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_47982f2d</stepId>\n    <selectedOptions>\n      <item>q1_47982f2d_opt2</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 这条优化（非 BQ HNSW 暴力预过滤时，只把增量层缺失的 VID 交给快照层）在官方 2000 行固定数据上，收益主要出现在哪里？我不标推荐项，因为要记录的是你的独立判断。  \nA: 持续更新场景为主（写入后增量层有数据）",
+      "answers_raw": "<answer>\n    <stepId>q1_47982f2d</stepId>\n    <selectedOptions>\n      <item>q1_47982f2d_opt2</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796476266143
+    },
+    {
+      "request_id": "ask_67541b4ef4fbd322b72eaf29",
+      "submitted_at": 1796477498468,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_67541b4ef4fbd322b72eaf29</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796477498468</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_12f94abb</stepId>\n    <selectedOptions>\n      <item>q1_12f94abb_opt3</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 对于 WHERE MATCH(...)、SELECT MATCH(...) AS score、ORDER BY score 的查询，你预测 seekdb 执行器会复用相关性、重复打分，还是取决于计划？我不标推荐项，因为要记录的是你的独立判断。  \nA: 取决于计划：不同计划形态下结果不同",
+      "answers_raw": "<answer>\n    <stepId>q1_12f94abb</stepId>\n    <selectedOptions>\n      <item>q1_12f94abb_opt3</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796477503043
+    },
+    {
+      "request_id": "ask_7dd20f95fea82208276393db",
+      "submitted_at": 1796479007991,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_7dd20f95fea82208276393db</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479007991</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_5c3bccdc</stepId>\n    <selectedOptions>\n      <item>q1_5c3bccdc_opt1</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 对照你 09:20 的预测和实测各阶段耗时，哪半句对了、哪半句错了？  \nA: 「向量候选」这半句对，「条件过滤」那半句错",
+      "answers_raw": "<answer>\n    <stepId>q1_5c3bccdc</stepId>\n    <selectedOptions>\n      <item>q1_5c3bccdc_opt1</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479008314
+    },
+    {
+      "request_id": "ask_8c264b1d4fba5b71c0fbf5b3",
+      "submitted_at": 1796479029023,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_8c264b1d4fba5b71c0fbf5b3</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479029023</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_42b8fcb5</stepId>\n    <selectedOptions>\n      <item>q1_42b8fcb5_opt2</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 你当时凭什么这么猜？这个依据现在看哪里不牢？  \nA: 凭 EXPLAIN 里向量算子看着最重",
+      "answers_raw": "<answer>\n    <stepId>q1_42b8fcb5</stepId>\n    <selectedOptions>\n      <item>q1_42b8fcb5_opt2</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479029276
+    },
+    {
+      "request_id": "ask_1eb759286c9f2cbc0b7cf0a6",
+      "submitted_at": 1796479047764,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_1eb759286c9f2cbc0b7cf0a6</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479047764</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_f1bac67d</stepId>\n    <selectedOptions>\n      <item>q1_f1bac67d_opt2</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 下一个方向你押什么？凭什么？  \nA: 押融合语句的服务端执行，先量它的占比",
+      "answers_raw": "<answer>\n    <stepId>q1_f1bac67d</stepId>\n    <selectedOptions>\n      <item>q1_f1bac67d_opt2</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479048223
+    },
+    {
+      "request_id": "ask_1141ef4bb48a27aa7188ab09",
+      "submitted_at": 1796479089677,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_1141ef4bb48a27aa7188ab09</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479089677</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_fc1f1a0a</stepId>\n    <selectedOptions>\n      <item>q1_fc1f1a0a_opt1</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 「凭 EXPLAIN 里向量算子看着最重」这个依据，现在看哪里不牢？  \nA: EXPLAIN 的代价是估算，不等于实际各阶段耗时",
+      "answers_raw": "<answer>\n    <stepId>q1_fc1f1a0a</stepId>\n    <selectedOptions>\n      <item>q1_fc1f1a0a_opt1</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479090010
+    },
+    {
+      "request_id": "ask_fec9fd95fe61700ab7822856",
+      "submitted_at": 1796479130803,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_fec9fd95fe61700ab7822856</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479130803</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_4ca02f15</stepId>\n    <selectedOptions>\n      <item>q1_4ca02f15_opt1</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 上面这块 U27 你逐条认可吗？  \nA: 认可，照此写入材料",
+      "answers_raw": "<answer>\n    <stepId>q1_4ca02f15</stepId>\n    <selectedOptions>\n      <item>q1_4ca02f15_opt1</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479131113
+    },
+    {
+      "request_id": "ask_3bd867959673292bcbe6365c",
+      "submitted_at": 1796479177304,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_3bd867959673292bcbe6365c</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479177304</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_24e86975</stepId>\n    <selectedOptions>\n      <item>q1_24e86975_opt1</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: update 负载里，AI 列派生、向量索引增量、事务可见性，你猜哪个最拖 QPS？凭什么？  \nA: AI 列派生最拖 QPS",
+      "answers_raw": "<answer>\n    <stepId>q1_24e86975</stepId>\n    <selectedOptions>\n      <item>q1_24e86975_opt1</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479177593
+    },
+    {
+      "request_id": "ask_74001412d2f32e7806769d7a",
+      "submitted_at": 1796479201998,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_74001412d2f32e7806769d7a</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479201998</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_e690e1cc</stepId>\n    <selectedOptions>\n      <item>q1_e690e1cc_opt1</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 如果只剩一小时，你先测什么？  \nA: 先测 AI 列任务的 backlog 与就绪延迟",
+      "answers_raw": "<answer>\n    <stepId>q1_e690e1cc</stepId>\n    <selectedOptions>\n      <item>q1_e690e1cc_opt1</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479202249
+    },
+    {
+      "request_id": "ask_48ce7161bc6232c86b4f90ec",
+      "submitted_at": 1796479223279,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_48ce7161bc6232c86b4f90ec</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479223279</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_064bf829</stepId>\n    <selectedOptions>\n      <item>q1_064bf829_opt1</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 你押「AI 列派生最拖 QPS」，凭什么？  \nA: 写入会新增 AI 任务，任务要排队才算完",
+      "answers_raw": "<answer>\n    <stepId>q1_064bf829</stepId>\n    <selectedOptions>\n      <item>q1_064bf829_opt1</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479223559
+    },
+    {
+      "request_id": "ask_58ee61876aec331b3f025970",
+      "submitted_at": 1796479255108,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_58ee61876aec331b3f025970</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796479255108</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_744400b9</stepId>\n    <selectedOptions>\n      <item>q1_744400b9_opt1</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 上面这块 U28 你逐条认可吗？  \nA: 认可，照此写入材料",
+      "answers_raw": "<answer>\n    <stepId>q1_744400b9</stepId>\n    <selectedOptions>\n      <item>q1_744400b9_opt1</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796479255398
+    },
+    {
+      "request_id": "ask_0860e4e8168caa9a7c16c008",
+      "submitted_at": 1796480338647,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_0860e4e8168caa9a7c16c008</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796480338647</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_cdba86a8</stepId>\n    <selectedOptions>\n      <item>q1_cdba86a8_opt2</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: v1（26 单元版）怎么给我？  \nA: 就用附件那份 26 单元材料当 v1（U03/U26 照附件原样保留）",
+      "answers_raw": "<answer>\n    <stepId>q1_cdba86a8</stepId>\n    <selectedOptions>\n      <item>q1_cdba86a8_opt2</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796480338989
+    },
+    {
+      "request_id": "ask_67541b4ef4fbd322b72eaf29",
+      "submitted_at": null,
+      "raw_block": "{\"e\":\"Successfully replaced 1 block(s) in D:\\\\Ob大赛\\\\_transfer\\\\merge_v1.py.\",\"out\":\"BACKUP D:\\\\Ob大赛\\\\_transfer\\\\conversation_before_v1_merge.json 225041\\r\\nv1 conversations 25 ['U01', 'U02', 'U03', 'U04', 'U05', 'U06', 'U07', 'U08', 'U09', 'U10', 'U11', 'U12', 'U13', 'U14', 'U15', 'U16', 'U17', 'U18', 'U20', 'U21', 'U22', 'U23', 'U24', 'U25', 'U26']\\r\\nv1 user_prompts ['P1', 'P2', 'P3', 'P4']\\r\\ndimension changed on v1 units: 19\\r\\nmessages kept 6\\r\\n   user 1796462865374 现在切到 v4 首提准备。验收是交付同一 commit 的 v4 源码、真实 Prompt 对话材料、提测分支名和完整 commit SHA。 |  | 1. 以 D:\\\\Ob大赛\\\\final 为提交工作树。v4 二进制已经从交接包解出并跑过 8/8\\r\\n   assistant 1796444676543 ## 结论 |  | 本机 WSL Ubuntu 24.04 用**同一份 v4 二进制**跑通 `multimodal_search` **全套 8/8**，并已用该二进制建立性能基线：`performance_passed=true`，`sco\\r\\n   user 1796476146162 本轮并行推进一个性能实验和 Prompt 材料。性能只验证一个假设：非 BQ HNSW 暴力预过滤时，对增量层已有有效距离的 VID，快照层仍收到整批 VID，产生可消除的重复工作。保留 v4 作对照，不继续调 PRE/ITER 阈值或 J\\r\\n   user 1796477422174 本轮继续本机性能优化，同时补齐 Prompt 材料。只验证一个假设：自然语言 MATCH 同时用于 WHERE 和 SELECT/ORDER BY 时，seekdb 是否对同一行重复计算相同的 BM25 相关性。保留 v4 对照，复用 WS\\r\\n   user 1796477503043 <questionnaire-response> |   <requestId>ask_67541b4ef4fbd322b72eaf29</requestId> |   <schemaVersion>2</schemaVersion> |   <sub\\r\\n   user 1796444899822 U01｜来源：学生（选项确认） | 我预测静态查询的主要开销在向量候选和条件过滤的执行路径，先优化它最可能提高静态 QPS。 |  | 现在用 v4 在 WSL 验证 U01。用独立构造的静态数据，先采集执行计划、CPU 采样，以及各路召回在过滤前后的\\r\\nPAT 0\\r\\nURLCRED 0\\r\\nBearer 0\\r\\npassword 0\\r\\nunits 29 ['U01', 'U02', 'U03', 'U04', 'U05', 'U06', 'U07', 'U08', 'U09', 'U10', 'U11', 'U12', 'U13', 'U14', 'U15', 'U16', 'U17', 'U18', 'U20', 'U21', 'U22', 'U23', 'U24', 'U25', 'U26', 'U27', 'U28', 'U29', 'U30']\\r\\ndims_used ['总结复盘与知识迁移', '问题理解与学习规划', '问题理解与自主拆解', '验证纠错与独立判断']\\r\\nWROTE D:\\\\Ob大赛\\\\final\\\\agent\\\\conversation.json 159489\\r\\nJSON_VALID True\\r\\n\"}",
+      "answers_raw": null,
+      "msg_ts": 1796480416308
+    },
+    {
+      "request_id": "ask_449b72e9a50d9295a856b6e0",
+      "submitted_at": 1796480563409,
+      "raw_block": "<questionnaire-response>\n  <requestId>ask_449b72e9a50d9295a856b6e0</requestId>\n  <schemaVersion>2</schemaVersion>\n  <submittedAt>1796480563409</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n    <stepId>q1_8af8e1a6</stepId>\n    <selectedOptions>\n      <item>q1_8af8e1a6_opt3</item>\n    </selectedOptions>\n  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 缺 P02-P07 / P29-P34 的情况下，现在就 commit + push 到 2026-competition-final 并把 SHA 给你吗？  \nA: 先别 push，我还要改别的",
+      "answers_raw": "<answer>\n    <stepId>q1_8af8e1a6</stepId>\n    <selectedOptions>\n      <item>q1_8af8e1a6_opt3</item>\n    </selectedOptions>\n  </answer>",
+      "msg_ts": 1796480563717
+    }
+  ],
+  "asks": [
+    {
+      "index": 0,
+      "ts": 1796476146315,
+      "args": {
+        "mode": "questionnaire",
+        "async": true,
+        "title": "收益预测（先记录，再出数）",
+        "steps": [
+          {
+            "header": "事前预测",
+            "question": "这条优化（非 BQ HNSW 暴力预过滤时，只把增量层缺失的 VID 交给快照层）在官方 2000 行固定数据上，收益主要出现在哪里？我不标推荐项，因为要记录的是你的独立判断。",
+            "description": "实验尚未出数。你的选择会原文记入 agent/conversation.json，实验后再用原始命令和数字核对是否成立。",
+            "options": [
+              {
+                "label": "静态场景为主（无写入，增量层基本为空）"
+              },
+              {
+                "label": "持续更新场景为主（写入后增量层有数据）"
+              },
+              {
+                "label": "两者都不明显（两层很少共存，或快照调用已足够便宜）"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ]
+      }
+    },
+    {
+      "index": 1,
+      "ts": 1796477422338,
+      "args": {
+        "async": true,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "事前判断",
+            "question": "对于 WHERE MATCH(...)、SELECT MATCH(...) AS score、ORDER BY score 的查询，你预测 seekdb 执行器会复用相关性、重复打分，还是取决于计划？我不标推荐项，因为要记录的是你的独立判断。",
+            "description": "实验尚未出数。你的选择会原文记入 agent/conversation.json，实验后再用原始命令和数字核对。",
+            "options": [
+              {
+                "label": "复用相关性：同一行只求值一次"
+              },
+              {
+                "label": "重复打分：WHERE 与 SELECT/ORDER BY 各算一次"
+              },
+              {
+                "label": "取决于计划：不同计划形态下结果不同"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "BM25 重复求值预测（先记录，再出数）"
+      }
+    },
+    {
+      "index": 2,
+      "ts": 1796478764819,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U27 ①（对照）",
+            "question": "对照你 09:20 的预测和实测各阶段耗时，哪半句对了、哪半句错了？",
+            "description": "你的 09:20 预测：静态查询的主要开销在向量候选和条件过滤的执行路径，先优化它最可能提高静态 QPS。实测对照（若你的 U08 数字不同，请直接在回答里贴出来）：连接 open+close 33.173 ms（客户端 33.40 / 服务端 3.25）、会话+快照+探针 3.871 ms（服务端 2.75）、融合语句 34.092 ms（服务端 36.00 / 客户端 1.58）、合计 71.504 ms；采集 19:40，晚于 09:20。用微信打字级别的短句回答即可，我整理成你的第一人称后贴回来给你确认。",
+            "options": [
+              {
+                "label": "「向量候选」这半句对，「条件过滤」那半句错"
+              },
+              {
+                "label": "两句都错"
+              },
+              {
+                "label": "两句都对，只是占比比我猜的小"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U27 出题（一次一题）"
+      }
+    },
+    {
+      "index": 3,
+      "ts": 1796479008665,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U27 ②（依据）",
+            "question": "你当时凭什么这么猜？这个依据现在看哪里不牢？",
+            "description": "你 09:20 的预测是“静态查询的主要开销在向量候选和条件过滤的执行路径”。现在实测显示连接握手 33.173 ms（客户端 33.40 / 服务端 3.25）、会话+快照+探针 3.871 ms、融合语句 34.092 ms（服务端 36.00）。请说清你当时靠什么下这个判断，以及哪一部分现在站不住。用微信打字级别的短句即可，我整理成你的第一人称后贴回来给你确认。",
+            "options": [
+              {
+                "label": "凭直觉，没先量各阶段占比"
+              },
+              {
+                "label": "凭 EXPLAIN 里向量算子看着最重"
+              },
+              {
+                "label": "凭以前调别的数据库的经验"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U27 出题（一次一题）"
+      }
+    },
+    {
+      "index": 4,
+      "ts": 1796479029621,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U27 ③（下一个方向）",
+            "question": "下一个方向你押什么？凭什么？",
+            "description": "已知实测（19:40）：连接 open+close 33.173 ms（客户端 33.40 / 服务端 3.25）、会话+快照+探针 3.871 ms、融合语句 34.092 ms（服务端 36.00 / 客户端 1.58）、合计 71.504 ms；官方 2000 行数据上 seekdb 每查询约 30 ms、占查询墙钟 1.63-1.66%，适配器+压测器占满 32 核。请给出下一个要押的方向和你的依据。用微信打字级别的短句即可，我整理成你的第一人称后贴回来给你确认。",
+            "options": [
+              {
+                "label": "押连接握手与连接复用，先量它的占比"
+              },
+              {
+                "label": "押融合语句的服务端执行，先量它的占比"
+              },
+              {
+                "label": "先不押方向，先把各阶段占比量准再决定"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U27 出题（一次一题）"
+      }
+    },
+    {
+      "index": 5,
+      "ts": 1796479048562,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U27 ② 后半句",
+            "question": "「凭 EXPLAIN 里向量算子看着最重」这个依据，现在看哪里不牢？",
+            "description": "这是 U27 第二问的后半句。整理时只用你的原话，不替你补技术观点；选完我会把整段 B2 贴回来给你逐条确认，确认后才进材料。",
+            "options": [
+              {
+                "label": "EXPLAIN 的代价是估算，不等于实际各阶段耗时"
+              },
+              {
+                "label": "我没量各阶段实际占比就下了结论"
+              },
+              {
+                "label": "向量算子看着重，不等于它占查询总时间的大头"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U27 出题（补齐第二问）"
+      }
+    },
+    {
+      "index": 6,
+      "ts": 1796479090146,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U27 定稿确认",
+            "question": "上面这块 U27 你逐条认可吗？",
+            "description": "认可后我才写进 agent/conversation.json；不认可就写改哪里，我改到你认可为止。U28 还没开始。",
+            "options": [
+              {
+                "label": "认可，照此写入材料"
+              },
+              {
+                "label": "要改（我在回答里写改哪里）"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U27 定稿确认"
+      }
+    },
+    {
+      "index": 7,
+      "ts": 1796479157183,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U28 ④（update 瓶颈）",
+            "question": "update 负载里，AI 列派生、向量索引增量、事务可见性，你猜哪个最拖 QPS？凭什么？",
+            "description": "已知实测（平台首提）：静态 QPS 32.75、更新 QPS 31.9；本机 update 场景 ready_p99 2975-3456 ms、backlog 0-2、最老任务年龄 0-0.11 s、错误率 0.0。请给出你押的项和依据。",
+            "options": [
+              {
+                "label": "AI 列派生最拖 QPS"
+              },
+              {
+                "label": "向量索引增量最拖 QPS"
+              },
+              {
+                "label": "事务可见性最拖 QPS"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U28 出题（一次一题）"
+      }
+    },
+    {
+      "index": 8,
+      "ts": 1796479177757,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U28 ⑤（一小时计划）",
+            "question": "如果只剩一小时，你先测什么？",
+            "description": "你刚押了「AI 列派生最拖 QPS」。现在只剩一小时，请给出你最先要测的那一件和理由。已知：平台更新 QPS 31.9；本机 update 场景 ready_p99 2975-3456 ms、backlog 0-2、最老任务年龄 0-0.11 s、错误率 0.0。",
+            "options": [
+              {
+                "label": "先测 AI 列任务的 backlog 与就绪延迟"
+              },
+              {
+                "label": "先测写入期间查询 P99 的变化"
+              },
+              {
+                "label": "先测 AI 列派生与前台查询的 CPU 争用"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U28 出题（一次一题）"
+      }
+    },
+    {
+      "index": 9,
+      "ts": 1796479202379,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U28 ④ 依据",
+            "question": "你押「AI 列派生最拖 QPS」，凭什么？",
+            "description": "这是 U28 第四问的后半句。整理时只用你的原话，不替你补技术观点；拿到后我把 U28 的 A1（④⑤整理，100-400 字）贴回来给你逐条确认，确认后才进材料。",
+            "options": [
+              {
+                "label": "写入会新增 AI 任务，任务要排队才算完"
+              },
+              {
+                "label": "AI 列要调外部模型，单次耗时长"
+              },
+              {
+                "label": "AI 列派生会抢前台查询的 CPU"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U28 出题（补齐第四问）"
+      }
+    },
+    {
+      "index": 10,
+      "ts": 1796479223941,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "U28 定稿确认",
+            "question": "上面这块 U28 你逐条认可吗？",
+            "description": "认可后我才写进 agent/conversation.json；不认可就写改哪里，我改到你认可为止。",
+            "options": [
+              {
+                "label": "认可，照此写入材料"
+              },
+              {
+                "label": "要改（我在回答里写改哪里）"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "U28 定稿确认"
+      }
+    },
+    {
+      "index": 11,
+      "ts": 1796480244553,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "v1 位置",
+            "question": "v1（26 单元版）怎么给我？",
+            "description": "没有 v1 我无法合并，也不会编造单元或提示词。拿到后我会：并入新版 U27/U28、从新版 U01-U06 挑 U03 与 U04 编为 U29/U30、补 P02-P07 与 P29-P34、保留 v1 的 U03/U26、维度统一、messages 压到 10 条关键往返、自检后 push 并把 SHA 给你。",
+            "options": [
+              {
+                "label": "我贴 v1 的完整路径（或直接把文件传给你）",
+                "recommended": true
+              },
+              {
+                "label": "就用附件那份 26 单元材料当 v1（U03/U26 照附件原样保留）"
+              },
+              {
+                "label": "先别 push，只把合并脚本写好，v1 到位后再跑"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "需要 v1（26 单元版）才能合并"
+      }
+    },
+    {
+      "index": 12,
+      "ts": 1796480483823,
+      "args": {
+        "async": false,
+        "mode": "questionnaire",
+        "steps": [
+          {
+            "header": "是否现在 push",
+            "question": "缺 P02-P07 / P29-P34 的情况下，现在就 commit + push 到 2026-competition-final 并把 SHA 给你吗？",
+            "description": "push 后分支内容就是第 3 发的提测对象，你用 SHA 发起 23:00 前那一发。现在 22:25，还来得及等你把 12 条提示词贴过来再合一次。",
+            "options": [
+              {
+                "label": "我现在贴 P02-P07 / P29-P34，你合完再 push",
+                "recommended": true
+              },
+              {
+                "label": "就这版 push，把 SHA 给我"
+              },
+              {
+                "label": "先别 push，我还要改别的"
+              }
+            ],
+            "selectionMode": "single"
+          }
+        ],
+        "title": "push 前确认（23:00 截止）"
+      }
+    }
+  ]
+}
