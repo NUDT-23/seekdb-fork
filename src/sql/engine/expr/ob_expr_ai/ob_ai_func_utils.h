@@ -67,6 +67,11 @@ public:
                          common::ObArray<ObString> &contents,
                          common::ObIJsonBase *&config,
                          common::ObIJsonBase *&body) override;
+    virtual int get_body_inputs(common::ObIAllocator &allocator,
+                                common::ObString &model,
+                                common::ObArray<ObAIEmbedInput> &inputs,
+                                common::ObIJsonBase *&config,
+                                common::ObIJsonBase *&body) override;
     virtual int parse_output(common::ObIAllocator &allocator,
                              common::ObIJsonBase *http_response,
                              common::ObIJsonBase *&result) override;
@@ -246,6 +251,7 @@ public:
   static ObIJsonBase *clone_json(ObIAllocator &allocator, ObIJsonBase *value);
   static bool ob_is_json_array_all_str(ObIJsonBase* json_array);
   static int transform_array_to_json_array(ObIAllocator &allocator, ObArray<ObString> &contents, ObIJsonBase *&array);
+  static int transform_inputs_to_json_array(ObIAllocator &allocator, ObArray<ObAIEmbedInput> &inputs, ObIJsonBase *&array);
   static int get_json_object(ObIAllocator &allocator, ObIJsonBase *&obj_node);
   static int get_json_array(ObIAllocator &allocator, ObIJsonBase *&array_node);
   static int get_json_string(ObIAllocator &allocator, ObString &str, ObIJsonBase *&str_node);
@@ -370,6 +376,7 @@ public:
    int call_dense_embedding(ObString &content, ObIJsonBase *&config, ObString &result);
    int call_dense_embedding_vector(ObArray<ObString> &contents, ObIJsonBase *&config, ObArray<ObString> &results);
    int call_dense_embedding_vector_v2(ObArray<ObString> &contents, ObIJsonBase *&config, ObArray<ObString> &results);
+   int call_dense_embedding_inputs(ObArray<ObAIEmbedInput> &inputs, ObIJsonBase *&config, ObArray<ObString> &results);
    // rerank
    int call_rerank(ObString &query, ObIJsonBase *contents, ObIJsonBase *&results);
  private:

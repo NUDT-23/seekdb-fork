@@ -85,6 +85,11 @@ protected:
                             const share::schema::ObColumnSchemaV2 &column,
                             bool &need_assign);
 
+  int check_ai_dependency_assigned(const common::ObIArray<ObAssignment> &assigns,
+                                   uint64_t table_id,
+                                   uint64_t base_column_id,
+                                   bool &assigned);
+
   int set_base_table_for_updatable_view(TableItem &table_item,
                                         const ObColumnRefRawExpr &col_ref,
                                         const bool log_error = true);

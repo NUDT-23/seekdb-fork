@@ -488,6 +488,75 @@ int ObDelUpdResolver::check_update_vector_col_with_vector_index(const ObTableSch
   return ret;
 }
 
+// Reports whether the assignment value is a plain reference to the very same
+// column of the very same table.  The resolver wraps every assignment value in
+// a column conversion, so the wrapper is peeled off first; any other expression
+// is treated as a value that may change.
+static bool is_ai_dependency_self_assignment(ObDMLStmt *stmt, ObRawExpr *expr,
+                                            const uint64_t table_id,
+                                            const uint64_t base_column_id)
+{
+  bool bret = false;
+  ObRawExpr *current = expr;
+  ObRawExpr *real_expr = NULL;
+  if (OB_ISNULL(stmt) || OB_ISNULL(current)) {
+    // cannot prove the value is unchanged, treat it as a real assignment
+  } else {
+    if (T_FUN_COLUMN_CONV == current->get_expr_type() && current->get_param_count() > 4) {
+      current = current->get_param_expr(4);
+    }
+    if (OB_ISNULL(current)) {
+      // treat it as a real assignment
+    } else if (OB_SUCCESS == ObRawExprUtils::erase_inner_cast_exprs(current, real_expr)
+               && OB_NOT_NULL(real_expr) && real_expr->is_column_ref_expr()) {
+      const ObColumnRefRawExpr *value_expr = static_cast<const ObColumnRefRawExpr *>(real_expr);
+      const ColumnItem *value_item = NULL;
+      if (value_expr->get_table_id() == table_id
+          && OB_NOT_NULL(value_item = stmt->get_column_item_by_id(value_expr->get_table_id(),
+                                                                  value_expr->get_column_id()))
+          && value_item->base_cid_ == base_column_id) {
+        bret = true;
+      }
+    }
+  }
+  return bret;
+}
+
+// An assignment of a column to itself cannot change the stored value, so it must
+// not invalidate an AI dependency.  Every other assignment keeps the original
+// invalidation decision.
+int ObDelUpdResolver::check_ai_dependency_assigned(const ObIArray<ObAssignment> &assigns,
+                                                   uint64_t table_id,
+                                                   uint64_t base_column_id,
+                                                   bool &assigned)
+{
+  int ret = OB_SUCCESS;
+  ObDMLStmt *stmt = get_stmt();
+  assigned = false;
+  if (OB_ISNULL(stmt)) {
+    ret = OB_NOT_INIT;
+    LOG_WARN("stmt is null", K(ret));
+  }
+  for (int64_t i = 0; OB_SUCC(ret) && !assigned && i < assigns.count(); ++i) {
+    const ObAssignment &as = assigns.at(i);
+    const ColumnItem *column_item = NULL;
+    if (OB_ISNULL(as.column_expr_) || OB_ISNULL(as.expr_)
+        || OB_ISNULL(column_item = stmt->get_column_item_by_id(as.column_expr_->get_table_id(),
+                                                              as.column_expr_->get_column_id()))) {
+      ret = OB_ERR_UNEXPECTED;
+      LOG_WARN("invalid assignment for AI dependency check", K(ret), K(i));
+    } else if (column_item->base_cid_ != base_column_id
+               || as.column_expr_->get_table_id() != table_id) {
+      // this assignment targets another column
+    } else if (is_ai_dependency_self_assignment(stmt, as.expr_, table_id, base_column_id)) {
+      // SET col = col keeps the stored value, derived data stays valid
+    } else {
+      assigned = true;
+    }
+  }
+  return ret;
+}
+
 int ObDelUpdResolver::resolve_additional_assignments(ObIArray<ObTableAssignment> &assigns,
                                                      const ObStmtScope scope)
 {
@@ -562,8 +631,8 @@ int ObDelUpdResolver::resolve_additional_assignments(ObIArray<ObTableAssignment>
             const ObColumnSchemaV2 *dependency = table_schema->get_column_schema(dependency_id);
             if (OB_ISNULL(dependency)) {
               ret = OB_SCHEMA_ERROR;
-            } else if (OB_FAIL(ObResolverUtils::check_whether_assigned(
-                           stmt, assigns.at(i).assignments_, table_item->table_id_,
+            } else if (OB_FAIL(check_ai_dependency_assigned(
+                           assigns.at(i).assignments_, table_item->table_id_,
                            dependency_id, affected))) {
               LOG_WARN("failed to check AI dependency assignment", K(ret), K(dependency_id));
             } else if (!affected && OB_FAIL(check_need_assignment(

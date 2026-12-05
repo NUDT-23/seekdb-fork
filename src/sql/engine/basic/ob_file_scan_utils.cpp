@@ -523,6 +523,128 @@ std::string make_unique_column_name(const std::string &source_name,
   return candidate;
 }
 
+const int64_t MAX_JSON_SERIALIZE_DEPTH = 64;
+
+void append_json_escaped_text(const char *data, const int64_t length, std::string &out)
+{
+  for (int64_t i = 0; i < length; ++i) {
+    const unsigned char ch = static_cast<unsigned char>(data[i]);
+    switch (ch) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (ch < 0x20) {
+          char buf[8];
+          const int written = std::snprintf(buf, sizeof(buf), "\\u%04x", ch);
+          out.append(buf, written > 0 ? static_cast<size_t>(written) : 0);
+        } else {
+          out += static_cast<char>(ch);
+        }
+        break;
+    }
+  }
+}
+
+// Rebuilds the canonical JSON text of a node so nested arrays and objects can
+// be handed to the SQL layer as one value.
+int serialize_json_node(ObIJsonBase &node, std::string &out, const int64_t depth)
+{
+  int ret = OB_SUCCESS;
+  if (depth > MAX_JSON_SERIALIZE_DEPTH) {
+    ret = OB_SIZE_OVERFLOW;
+  } else {
+    switch (node.json_type()) {
+      case ObJsonNodeType::J_NULL:
+        out += "null";
+        break;
+      case ObJsonNodeType::J_BOOLEAN:
+        out += node.get_boolean() ? "true" : "false";
+        break;
+      case ObJsonNodeType::J_INT:
+      case ObJsonNodeType::J_OINT:
+        out += std::to_string(node.get_int());
+        break;
+      case ObJsonNodeType::J_UINT:
+      case ObJsonNodeType::J_OLONG:
+        out += std::to_string(node.get_uint());
+        break;
+      case ObJsonNodeType::J_DOUBLE:
+      case ObJsonNodeType::J_ODOUBLE:
+      case ObJsonNodeType::J_OFLOAT:
+      case ObJsonNodeType::J_DECIMAL:
+      case ObJsonNodeType::J_ODECIMAL: {
+        double double_value = 0;
+        if (OB_FAIL(node.to_double(double_value)) || !std::isfinite(double_value)) {
+          ret = OB_INVALID_DATA;
+        } else {
+          char buf[64];
+          const int length = std::snprintf(buf, sizeof(buf), "%.17g", double_value);
+          out.append(buf, length > 0 ? static_cast<size_t>(length) : 0);
+        }
+        break;
+      }
+      case ObJsonNodeType::J_STRING:
+        out += '"';
+        append_json_escaped_text(node.get_data(), node.get_data_length(), out);
+        out += '"';
+        break;
+      case ObJsonNodeType::J_ARRAY: {
+        out += '[';
+        for (uint64_t i = 0; OB_SUCC(ret) && i < node.element_count(); ++i) {
+          ObIJsonBase *child = nullptr;
+          if (OB_FAIL(node.get_array_element(i, child)) || OB_ISNULL(child)) {
+            ret = OB_SUCC(ret) ? OB_ERR_UNEXPECTED : ret;
+          } else {
+            if (0 != i) {
+              out += ',';
+            }
+            if (OB_FAIL(serialize_json_node(*child, out, depth + 1))) {
+              LOG_WARN("failed to serialize jsonl array element", K(ret), K(i));
+            }
+          }
+        }
+        if (OB_SUCC(ret)) {
+          out += ']';
+        }
+        break;
+      }
+      case ObJsonNodeType::J_OBJECT: {
+        out += '{';
+        for (uint64_t i = 0; OB_SUCC(ret) && i < node.element_count(); ++i) {
+          ObString key;
+          ObIJsonBase *child = nullptr;
+          if (OB_FAIL(node.get_object_value(i, key, child)) || OB_ISNULL(child)) {
+            ret = OB_SUCC(ret) ? OB_ERR_UNEXPECTED : ret;
+          } else {
+            if (0 != i) {
+              out += ',';
+            }
+            out += '"';
+            append_json_escaped_text(key.ptr(), key.length(), out);
+            out += "\":";
+            if (OB_FAIL(serialize_json_node(*child, out, depth + 1))) {
+              LOG_WARN("failed to serialize jsonl object value", K(ret), K(i));
+            }
+          }
+        }
+        if (OB_SUCC(ret)) {
+          out += '}';
+        }
+        break;
+      }
+      default:
+        ret = OB_NOT_SUPPORTED;
+        break;
+    }
+  }
+  return ret;
+}
+
 int json_node_to_value(const ObIJsonBase &node, ParsedValue &value)
 {
   int ret = OB_SUCCESS;
@@ -587,7 +709,13 @@ int json_node_to_value(const ObIJsonBase &node, ParsedValue &value)
     }
     case ObJsonNodeType::J_ARRAY:
     case ObJsonNodeType::J_OBJECT:
-      ret = OB_NOT_SUPPORTED;
+      // Nested JSON values are exposed as their canonical JSON text so that a
+      // consumer can store them in a JSON column without losing structure.
+      if (OB_FAIL(serialize_json_node(const_cast<ObIJsonBase &>(node), value.text_, 0))) {
+        LOG_WARN("failed to serialize nested jsonl value", K(ret));
+      } else {
+        value.type_ = ObFileColumnType::VARCHAR;
+      }
       break;
     default:
       ret = OB_NOT_SUPPORTED;

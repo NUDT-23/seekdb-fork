@@ -289,6 +289,7 @@ int ObSelectResolver::do_resolve_set_query_in_recursive_cte(const ParseNode &par
 
   if (OB_FAIL(ret)) {
   } else if (OB_FAIL(resolve_into_clause(ObResolverUtils::get_select_into_node(parse_tree)))) {
+  } else if (OB_FAIL(resolve_copy_header_names())) {
   } else if (OB_FAIL(resolve_order_clause(parse_tree.children_[PARSE_SELECT_ORDER]))) {
   } else if (OB_FAIL(resolve_limit_clause(parse_tree.children_[PARSE_SELECT_LIMIT]))) {
   } else if (OB_FAIL(resolve_fetch_clause(parse_tree.children_[PARSE_SELECT_FETCH]))) {
@@ -371,6 +372,7 @@ int ObSelectResolver::do_resolve_set_query_in_normal(const ParseNode &parse_tree
   if (OB_SUCC(ret)) {
     if (OB_FAIL(ObOptimizerUtil::gen_set_target_list(allocator_, session_info_,
                                                      params_.expr_factory_, select_stmt))) {
+    } else if (OB_FAIL(resolve_copy_header_names())) {
     } else {
       // first branch is_calc_found_rows then this is is_calc_found_rows
       select_stmt->set_calc_found_rows(select_stmt->get_set_query(0)->is_calc_found_rows());
@@ -898,6 +900,7 @@ int ObSelectResolver::resolve_normal_query(const ParseNode &parse_tree)
   OZ( resolve_fetch_clause(parse_tree.children_[PARSE_SELECT_FETCH]) );
   OZ( resolve_check_option_clause(parse_tree.children_[PARSE_SELECT_WITH_CHECK_OPTION]) );
   OZ( resolve_into_clause(ObResolverUtils::get_select_into_node(parse_tree)) );
+  OZ( resolve_copy_header_names() );
   OZ( resolve_for_update_clause(parse_tree.children_[PARSE_SELECT_FOR_UPD]) );
 
   if (OB_SUCC(ret)) {
@@ -3210,13 +3213,36 @@ int ObSelectResolver::resolve_copy_outfile(const ParseNode *node,
       LOG_WARN("failed to copy COPY null string", K(ret));
     }
   }
-  for (int64_t i = 0; OB_SUCC(ret) && i < select_stmt->get_select_item_size(); ++i) {
-    const SelectItem &select_item = select_stmt->get_select_item(i);
-    ObString header_name;
-    if (OB_FAIL(ob_write_string(*allocator_, select_item.alias_name_, header_name))) {
-      LOG_WARN("failed to copy COPY header name", K(ret), K(i));
-    } else if (OB_FAIL(into_item.copy_header_names_.push_back(header_name))) {
-      LOG_WARN("failed to append COPY header name", K(ret), K(i));
+  return ret;
+}
+
+// COPY TO writes one header line built from the final projection column names.
+// The projection list is not always available when resolve_copy_outfile() runs:
+// for a set query the outer select items only exist after the set children are
+// resolved and the target list is generated, and for the UNION-to-VALUES rewrite
+// they are produced by create_values_table_query().  Collecting the names there
+// produced an empty header, so the collection is done by this function, which is
+// called once the final projection columns are known.
+int ObSelectResolver::resolve_copy_header_names()
+{
+  int ret = OB_SUCCESS;
+  ObSelectStmt *select_stmt = get_select_stmt();
+  ObSelectIntoItem *into_item = NULL;
+  if (OB_ISNULL(select_stmt) || OB_ISNULL(allocator_)) {
+    ret = OB_ERR_UNEXPECTED;
+    LOG_WARN("invalid select stmt or allocator for COPY header", K(ret));
+  } else if (OB_ISNULL(into_item = select_stmt->get_select_into()) || !into_item->is_copy_) {
+    // not a COPY TO statement, nothing to collect
+  } else {
+    into_item->copy_header_names_.reset();
+    for (int64_t i = 0; OB_SUCC(ret) && i < select_stmt->get_select_item_size(); ++i) {
+      const SelectItem &select_item = select_stmt->get_select_item(i);
+      ObString header_name;
+      if (OB_FAIL(ob_write_string(*allocator_, select_item.alias_name_, header_name))) {
+        LOG_WARN("failed to copy COPY header name", K(ret), K(i));
+      } else if (OB_FAIL(into_item->copy_header_names_.push_back(header_name))) {
+        LOG_WARN("failed to append COPY header name", K(ret), K(i));
+      }
     }
   }
   return ret;
@@ -4593,6 +4619,7 @@ int ObSelectResolver::try_resolve_values_table_from_union(const ParseNode &parse
     } else if (OB_FAIL(ObResolverUtils::create_values_table_query(session_info_, allocator_,
                                                           params_.expr_factory_, params_.query_ctx_,
                                                           select_stmt, table_def))) {
+    } else if (OB_FAIL(resolve_copy_header_names())) {
     } else if (OB_FAIL(resolve_order_clause(parse_node.children_[PARSE_SELECT_ORDER]))) {
     } else if (OB_FAIL(resolve_limit_clause(parse_node.children_[PARSE_SELECT_LIMIT]))) {
     } else if (OB_FAIL(resolve_fetch_clause(parse_node.children_[PARSE_SELECT_FETCH]))) {

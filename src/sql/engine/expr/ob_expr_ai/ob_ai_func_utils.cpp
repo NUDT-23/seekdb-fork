@@ -268,6 +268,56 @@ int ObOpenAIUtils::ObOpenAIEmbed::get_header(common::ObIAllocator &allocator,
   return ret;
 }
 
+int ObAIFuncIEmbed::get_body_inputs(common::ObIAllocator &allocator,
+                                    common::ObString &model,
+                                    common::ObArray<ObAIEmbedInput> &inputs,
+                                    common::ObIJsonBase *&config,
+                                    common::ObIJsonBase *&body)
+{
+  int ret = OB_SUCCESS;
+  ObArray<ObString> contents;
+  for (int64_t i = 0; OB_SUCC(ret) && i < inputs.count(); ++i) {
+    if (inputs.at(i).is_typed()) {
+      ret = OB_INVALID_ARGUMENT;
+      LOG_USER_ERROR(OB_INVALID_ARGUMENT,
+                     "ai_embed, typed input is not supported by this provider");
+    } else if (OB_FAIL(contents.push_back(inputs.at(i).text_))) {
+      LOG_WARN("failed to collect embedding contents", K(ret));
+    }
+  }
+  if (OB_FAIL(ret)) {
+  } else if (OB_FAIL(get_body(allocator, model, contents, config, body))) {
+    LOG_WARN("failed to build embedding body", K(ret));
+  }
+  return ret;
+}
+
+int ObOpenAIUtils::ObOpenAIEmbed::get_body_inputs(common::ObIAllocator &allocator,
+                                                  common::ObString &model,
+                                                  common::ObArray<ObAIEmbedInput> &inputs,
+                                                  common::ObIJsonBase *&config,
+                                                  common::ObIJsonBase *&body)
+{
+  int ret = OB_SUCCESS;
+  if (model.empty() || inputs.empty()) {
+    ret = OB_INVALID_ARGUMENT;
+  } else {
+    ObIJsonBase *body_obj = nullptr;
+    ObIJsonBase *model_str = nullptr;
+    ObIJsonBase *input_array = nullptr;
+    if (OB_FAIL(ObAIFuncJsonUtils::get_json_object(allocator, body_obj))) {
+    } else if (OB_FAIL(ObAIFuncJsonUtils::get_json_string(allocator, model, model_str))) {
+    } else if (OB_FAIL(ObAIFuncJsonUtils::object_set(allocator, body_obj, "model", model_str))) {
+    } else if (OB_FAIL(ObAIFuncJsonUtils::transform_inputs_to_json_array(allocator, inputs, input_array))) {
+    } else if (OB_FAIL(ObAIFuncJsonUtils::object_set(allocator, body_obj, "input", input_array))) {
+    } else if (OB_FAIL(ObAIFuncJsonUtils::compact_json_object(allocator, config, body_obj))) {
+    } else {
+      body = body_obj;
+    }
+  }
+  return ret;
+}
+
 int ObOpenAIUtils::ObOpenAIEmbed::get_body(common::ObIAllocator &allocator,
                                            common::ObString &model,
                                            common::ObArray<ObString> &contents,
@@ -1274,6 +1324,37 @@ int ObAIFuncPromptUtils::replace_meta_prompt(ObIAllocator &allocator, ObString &
   return ret;
 }
 
+int ObAIFuncJsonUtils::transform_inputs_to_json_array(ObIAllocator &allocator, ObArray<ObAIEmbedInput> &inputs, ObIJsonBase *&array)
+{
+  int ret = OB_SUCCESS;
+  JsonContainerBuilder builder(false);
+  for (int64_t i = 0; OB_SUCC(ret) && i < inputs.count(); ++i) {
+    const ObAIEmbedInput &input = inputs.at(i);
+    if (!input.is_typed()) {
+      ret = builder.append_string(ObString(), input.text_);
+    } else {
+      ObIJsonBase *node = nullptr;
+      ObString binary;
+      if (OB_FAIL(ObJsonBaseFactory::get_json_base(&allocator, input.raw_json_, ObJsonInType::JSON_TEXT, node))) {
+        LOG_WARN("failed to parse typed embedding input", K(ret));
+      } else if (OB_ISNULL(node)) {
+        ret = OB_ERR_UNEXPECTED;
+      } else if (OB_FAIL(node->get_raw_binary(binary, &allocator))) {
+        LOG_WARN("failed to serialize typed embedding input", K(ret));
+      } else if (OB_FAIL(builder.append(ObString(), binary))) {
+        LOG_WARN("failed to append typed embedding input", K(ret));
+      }
+    }
+  }
+  ObString binary;
+  if (OB_FAIL(ret)) {
+  } else if (OB_FAIL(builder.finish(binary))) {
+  } else {
+    ret = copy_json_binary(allocator, binary, array);
+  }
+  return ret;
+}
+
 int ObAIFuncJsonUtils::transform_array_to_json_array(ObIAllocator &allocator, ObArray<ObString> &contents, ObIJsonBase *&array)
 {
   int ret = OB_SUCCESS;
@@ -1720,6 +1801,23 @@ int ObAIFuncModel::call_dense_embedding_vector(ObArray<ObString> &contents, ObIJ
 int ObAIFuncModel::call_dense_embedding_vector_v2(ObArray<ObString> &content, ObIJsonBase *&config, ObArray<ObString> &results)
 {
   int ret = OB_SUCCESS;
+  ObArray<ObAIEmbedInput> inputs;
+  for (int64_t i = 0; OB_SUCC(ret) && i < content.count(); ++i) {
+    ObAIEmbedInput input;
+    input.text_ = content.at(i);
+    if (OB_FAIL(inputs.push_back(input))) {
+      LOG_WARN("failed to collect embedding inputs", K(ret));
+    }
+  }
+  if (OB_SUCC(ret)) {
+    ret = call_dense_embedding_inputs(inputs, config, results);
+  }
+  return ret;
+}
+
+int ObAIFuncModel::call_dense_embedding_inputs(ObArray<ObAIEmbedInput> &inputs, ObIJsonBase *&config, ObArray<ObString> &results)
+{
+  int ret = OB_SUCCESS;
   ObArray<ObString> headers;
   ObIJsonBase *body = nullptr;
   ObIJsonBase *response = nullptr;
@@ -1748,7 +1846,7 @@ int ObAIFuncModel::call_dense_embedding_vector_v2(ObArray<ObString> &content, Ob
   } else if (OB_FAIL(ObAIFuncUtils::get_embed_provider(*allocator_, endpoint_info_.get_provider(), embed_provider))) {
   } else if (OB_FAIL(endpoint_info_.get_unencrypted_access_key(*allocator_, unencrypted_access_key))) {
   } else if (OB_FAIL(embed_provider->get_header(*allocator_, unencrypted_access_key, headers))) {
-  } else if (OB_FAIL(embed_provider->get_body(*allocator_, request_model_name, content, config, body))) {
+  } else if (OB_FAIL(embed_provider->get_body_inputs(*allocator_, request_model_name, inputs, config, body))) {
   } else if (OB_FAIL(client.send_post(*allocator_, endpoint_info_.get_url(), headers, body, response))) {
   } else if (OB_FAIL(embed_provider->parse_output(*allocator_, response, result_base))) {
   } else if (OB_ISNULL(result_base) || result_base->json_type() != ObJsonNodeType::J_ARRAY) {
@@ -1756,7 +1854,7 @@ int ObAIFuncModel::call_dense_embedding_vector_v2(ObArray<ObString> &content, Ob
   } else {
     ObIJsonBase *result_array = result_base;
     int64_t count = result_array->element_count();
-    if (content.count() != count) {
+    if (inputs.count() != count) {
       ret = OB_ERR_UNEXPECTED;
     } else {
       for (int64_t i = 0; OB_SUCC(ret) && i < count; i++) {

@@ -87,6 +87,15 @@ private:
   DISALLOW_COPY_AND_ASSIGN(ObAIFuncIComplete);
 };
 
+// One embedding request item. Plain text items are sent as strings; typed items
+// carry a serialized JSON value that is forwarded to the provider unchanged.
+struct ObAIEmbedInput
+{
+  ObString text_;
+  ObString raw_json_;
+  bool is_typed() const { return !raw_json_.empty(); }
+};
+
 class ObAIFuncIEmbed : public ObAIFuncBase 
 {
 public:
@@ -97,6 +106,13 @@ public:
                        common::ObArray<ObString> &contents,
                        common::ObIJsonBase *&config,
                        common::ObIJsonBase *&body) = 0;
+  // Structured inputs. The default forwards plain text items and rejects typed
+  // items; providers that accept structured input override it.
+  virtual int get_body_inputs(common::ObIAllocator &allocator,
+                              common::ObString &model,
+                              common::ObArray<ObAIEmbedInput> &inputs,
+                              common::ObIJsonBase *&config,
+                              common::ObIJsonBase *&body);
 private:
   DISALLOW_COPY_AND_ASSIGN(ObAIFuncIEmbed);
 };
