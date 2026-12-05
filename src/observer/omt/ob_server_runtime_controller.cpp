@@ -803,7 +803,7 @@ int ObServerRuntimeController::apply_server_resource_config_(const ObServerRunti
 
   ObServerRuntime *runtime = nullptr;
   if (OB_FAIL(get_runtime(runtime))) {
-    ret = OB_ERR_UNEXPECTED;
+    // Bootstrap refresh may arrive before runtime creation completes.
   } else if (OB_ISNULL(runtime)) {
     ret = OB_ERR_UNEXPECTED;
   } else if (runtime->has_stopped()) {
@@ -861,14 +861,16 @@ int ObServerRuntimeController::refresh_server_config_()
     periodically_check_runtime_();
   }
 
-  FLOG_INFO("refresh runtime resource config", K(runtime_config), KR(ret));
-
-  // Keep the log allocator sizing aligned with the current runtime memory budget.
-  int tmp_ret = OB_SUCCESS;
-  if (OB_SUCCESS != (tmp_ret = LOG_ALLOCATOR_MGR_INSTANCE.update_memory_limit(runtime_config))) {
+  if (OB_SERVER_RUNTIME_NOT_READY == ret && !has_synced()) {
+    LOG_DEBUG("defer resource refresh until the server runtime is ready", KR(ret));
+  } else {
+    FLOG_INFO("refresh runtime resource config", K(runtime_config), KR(ret));
+    if (OB_SUCC(ret)) {
+      // Keep the log allocator sizing aligned with the current runtime memory budget.
+      IGNORE_RETURN LOG_ALLOCATOR_MGR_INSTANCE.update_memory_limit(runtime_config);
+    }
+    FLOG_INFO("refresh runtime config", K(ret));
   }
-
-  FLOG_INFO("refresh runtime config", K(ret));
 
   return ret;
 }
@@ -1223,6 +1225,7 @@ int ObServer::obs_construct_modules()
     BIND_SERVICE(global_iterator_pool, storage::ObGlobalIteratorPool);
     BIND_SERVICE(diagnose_tablet_mgr, compaction::ObDiagnoseTabletMgr);
     BIND_SERVICE(change_stream_mgr, share::ObChangeStreamMgr);
+    BIND_SERVICE(change_stream_service, query::ObIChangeStreamService);
     BIND_SERVICE(vector_index_service, query::ObIVectorIndexService);
     BIND_SERVICE(data_access_service, sql::ObDataAccessService);
     BIND_SERVICE(dag_warning_history_manager, share::ObDagWarningHistoryManager);
@@ -1264,6 +1267,7 @@ int ObServer::obs_construct_modules()
     BIND_SERVICE(empty_read_bucket, storage::ObEmptyReadBucket);
     BIND_SERVICE(ddl_scheduler, rootserver::ObDDLScheduler);
     BIND_SERVICE(ai_service, omt::ObAiService);
+    BIND_SERVICE(ai_service, share::IAIColumnTaskNotifier);
     BIND_SERVICE(unique_id_service, transaction::ObUniqueIDService);
     BIND_SERVICE(srs_service, omt::ObSrsService);
     BIND_SERVICE(rootserver_local_runtime, rootserver::ObIRootserverLocalRuntime);
@@ -1406,7 +1410,7 @@ int ObServer::obs_init_modules()
   if (OB_SUCC(ret) && OB_FAIL(ObAiService::server_module_init(mods_ai_service_))) { SERVER_LOG(WARN, "mods_ai_service_ fail", KR(ret)); }
   if (OB_SUCC(ret) && OB_FAIL(ObChangeStreamMgr::server_module_init(
       mods_change_stream_mgr_,
-      *mods_log_storage_adapter_,
+      *mods_log_service_->get_palf_env(),
       schema_publish_signal_,
       share::server_runtime()))) {
     SERVER_LOG(WARN, "mods_change_stream_mgr_ fail", KR(ret));
@@ -1672,6 +1676,7 @@ void ObServer::obs_destroy_modules()
   UNBIND_SERVICE(storage::ObGlobalIteratorPool);
   UNBIND_SERVICE(compaction::ObDiagnoseTabletMgr);
   UNBIND_SERVICE(share::ObChangeStreamMgr);
+  UNBIND_SERVICE(query::ObIChangeStreamService);
   UNBIND_SERVICE(query::ObIVectorIndexService);
   UNBIND_SERVICE(sql::ObDataAccessService);
   UNBIND_SERVICE(share::ObDagWarningHistoryManager);
@@ -1714,6 +1719,7 @@ void ObServer::obs_destroy_modules()
   UNBIND_SERVICE(storage::ObEmptyReadBucket);
   UNBIND_SERVICE(rootserver::ObDDLScheduler);
   UNBIND_SERVICE(omt::ObAiService);
+  UNBIND_SERVICE(share::IAIColumnTaskNotifier);
   UNBIND_SERVICE(transaction::ObUniqueIDService);
   UNBIND_SERVICE(omt::ObSrsService);
   UNBIND_SERVICE(rootserver::ObIRootserverLocalRuntime);

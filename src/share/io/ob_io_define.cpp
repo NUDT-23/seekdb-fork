@@ -16,6 +16,7 @@
 
 #define USING_LOG_PREFIX COMMON
 #include "lib/stat/ob_diagnostic_info_guard.h"
+#include <inttypes.h>
 #include "share/resource/ob_server_resource_config.h"
 #include "share/ob_force_print_log.h"
 #include "lib/ob_define.h"
@@ -664,12 +665,12 @@ int ObIOResult::wait(int64_t wait_ms)
   ObThreadCondGuard guard(cond_);
   if (OB_FAIL(guard.get_ret())) {
   } else {
-    int64_t begin_ms = ObTimeUtility::current_time();
+    const int64_t deadline_us = ObTimeUtility::current_time() + wait_ms * 1000;
     while (OB_SUCC(ret) && !is_finished_ && wait_ms > 0) {
       if (OB_FAIL(cond_.wait(wait_ms))) {
       } else if (!is_finished_) {
-        int64_t duration_ms = ObTimeUtility::current_time() - begin_ms;
-        wait_ms -= duration_ms;
+        const int64_t remaining_us = deadline_us - ObTimeUtility::current_time();
+        wait_ms = remaining_us > 0 ? (remaining_us + 999) / 1000 : 0;
       }
     }
     if (OB_UNLIKELY(wait_ms <= 0)) { // rarely happen
@@ -1732,8 +1733,8 @@ int64_t ObIOServiceConfig::to_string(char* buf, const int64_t buf_len) const
         J_COMMA();
       }
       BUF_PRINTF("group_id = ");
-      char group_id[8];
-      snprintf(group_id, sizeof(group_id), "%ld", group_configs_.at(i).group_id_);
+      char group_id[24];
+      snprintf(group_id, sizeof(group_id), "%" PRId64, group_configs_.at(i).group_id_);
       J_KV(group_id, group_configs_.at(i));
       need_comma = true;
     }

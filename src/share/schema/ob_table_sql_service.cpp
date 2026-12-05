@@ -15,11 +15,14 @@
  */
 
 #define USING_LOG_PREFIX SHARE_SCHEMA
+#include "share/schema/ob_schema_getter_guard.h"
 #include "ob_table_sql_service.h"
 #include <inttypes.h>
 #include "lib/literals/ob_literals.h"
 #include "share/ob_global_stat_proxy.h"
+#include "share/schema/ob_ai_column_schema.h"
 #include "share/schema/ob_constraint.h"
+#include "share/schema/ob_ai_column_sql_service.h"
 #include "share/schema/ob_partition_sql_helper.h"
 #include "share/ob_timezone_mgr.h"
 
@@ -160,7 +163,7 @@ int ObTableSqlService::delete_table_part_info(const ObTableSchema &table_schema,
               0 == STRCMP(tname[i], OB_ALL_DEF_SUB_PART_TNAME))) {
           continue;
         }
-        if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE table_id=%lu",
+        if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE table_id=%" PRIu64 "",
                                    tname[i],
                                    ObSchemaUtils::get_extract_schema_id(table_schema.get_table_id())))) {
         } else if (OB_FAIL(sql_client.write(sql.ptr(), affected_rows))) {
@@ -201,11 +204,11 @@ int ObTableSqlService::drop_inc_partition_add_extra_str(const ObTableSchema &inc
     ObPartition *part = part_array[i];
     if (OB_ISNULL(part)) {
       ret = OB_ERR_UNEXPECTED;
-    } else if (OB_FAIL(sql.append_fmt(" OR part_id = %lu", part->get_part_id()))) {
-    } else if (OB_FAIL(condition_str.append_fmt(" OR partition_id = %lu",
+    } else if (OB_FAIL(sql.append_fmt(" OR part_id = %" PRIu64 "", part->get_part_id()))) {
+    } else if (OB_FAIL(condition_str.append_fmt(" OR partition_id = %" PRIu64 "",
                                                 part->get_part_id()))) {
     } else if (inc_table.get_part_level() == PARTITION_LEVEL_ONE &&
-               OB_FAIL(dml_info_cond_str.append_fmt(" OR tablet_id = %lu",
+               OB_FAIL(dml_info_cond_str.append_fmt(" OR tablet_id = %" PRIu64 "",
                                                       part->get_tablet_id().id()))) {
     } else {
       // get subpartition info
@@ -213,9 +216,9 @@ int ObTableSqlService::drop_inc_partition_add_extra_str(const ObTableSchema &inc
         ObSubPartition *subpart = part->get_subpart_array()[j];
         if (OB_ISNULL(subpart)) {
           ret = OB_ERR_UNEXPECTED;
-        } else if (OB_FAIL(condition_str.append_fmt(" OR partition_id = %lu",
+        } else if (OB_FAIL(condition_str.append_fmt(" OR partition_id = %" PRIu64 "",
                                                     subpart->get_sub_part_id()))) {
-        } else if (OB_FAIL(dml_info_cond_str.append_fmt(" OR tablet_id = %lu",
+        } else if (OB_FAIL(dml_info_cond_str.append_fmt(" OR tablet_id = %" PRIu64 "",
                                                           subpart->get_tablet_id().id()))) {
         }
       }
@@ -256,7 +259,7 @@ int ObTableSqlService::drop_inc_partition(common::ObISQLClient &sql_client,
     // build sql string
     if (OB_ISNULL(part_array)) {
       ret = OB_ERR_UNEXPECTED;
-    } else if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE table_id=%lu",
+    } else if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE table_id=%" PRIu64 "",
                                       OB_ALL_PART_TNAME,
                                       ObSchemaUtils::get_extract_schema_id(table_id)))) {
     } else if (!is_truncate_table) {
@@ -307,7 +310,7 @@ int ObTableSqlService::drop_inc_sub_partition(common::ObISQLClient &sql_client,
     // build sql string
     if (OB_ISNULL(part_array)) {
       ret = OB_ERR_UNEXPECTED;
-    } else if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE table_id=%lu AND (0 = 1",
+    } else if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE table_id=%" PRIu64 " AND (0 = 1",
                                       OB_ALL_SUB_PART_TNAME,
                                       ObSchemaUtils::get_extract_schema_id(table_id)))) {
     } else if (OB_FAIL(condition_str.assign_fmt("( 1 = 0"))) {
@@ -326,10 +329,10 @@ int ObTableSqlService::drop_inc_sub_partition(common::ObISQLClient &sql_client,
           ObSubPartition *subpart = part->get_subpart_array()[j];
           if (OB_ISNULL(subpart)) {
             ret = OB_ERR_UNEXPECTED;
-          } else if (OB_FAIL(sql.append_fmt(" OR (part_id = %lu AND sub_part_id = %lu)",
+          } else if (OB_FAIL(sql.append_fmt(" OR (part_id = %" PRIu64 " AND sub_part_id = %" PRIu64 ")",
                      subpart->get_part_id(), subpart->get_sub_part_id()))) {
-          } else if (OB_FAIL(condition_str.append_fmt(" OR partition_id = %lu", subpart->get_sub_part_id()))) {
-          } else if (OB_FAIL(dml_info_cond_str.append_fmt(" OR tablet_id = %lu", subpart->get_tablet_id().id()))) {
+          } else if (OB_FAIL(condition_str.append_fmt(" OR partition_id = %" PRIu64 "", subpart->get_sub_part_id()))) {
+          } else if (OB_FAIL(dml_info_cond_str.append_fmt(" OR tablet_id = %" PRIu64 "", subpart->get_tablet_id().id()))) {
           }
         }
       }
@@ -374,7 +377,7 @@ int ObTableSqlService::drop_inc_all_sub_partition_add_extra_str(const ObTableSch
     ObPartition *part = part_array[i];
     if (OB_ISNULL(part)) {
       ret = OB_ERR_UNEXPECTED;
-    } else if (OB_FAIL(sql.append_fmt(" OR (part_id = %lu)", part->get_part_id()))) {
+    } else if (OB_FAIL(sql.append_fmt(" OR (part_id = %" PRIu64 ")", part->get_part_id()))) {
     }
   }
   if (OB_SUCC(ret)) {
@@ -404,7 +407,7 @@ int ObTableSqlService::drop_inc_all_sub_partition(common::ObISQLClient &sql_clie
     // build sql string
     if (OB_ISNULL(part_array)) {
       ret = OB_ERR_UNEXPECTED;
-    } else if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE table_id=%lu",
+    } else if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE table_id=%" PRIu64 "",
                                       OB_ALL_SUB_PART_TNAME,
                                       ObSchemaUtils::get_extract_schema_id(ori_table.get_table_id())))) {
     } else if (!is_truncate_table) {
@@ -889,6 +892,10 @@ int ObTableSqlService::insert_single_column(
   int ret = OB_SUCCESS;
   if (OB_FAIL(check_ddl_allowed(new_table_schema))) {
   } else if (OB_FAIL(add_single_column(sql_client, new_column_schema))) {
+  } else if (new_column_schema.is_ai_column()
+             && OB_FAIL(upsert_ai_column_for_column(
+                    sql_client, new_table_schema, new_column_schema))) {
+    LOG_WARN("failed to persist added AI column", K(ret), K(new_column_schema));
   }
   if (OB_SUCC(ret)) {
     if (new_column_schema.is_autoincrement()) {
@@ -991,6 +998,58 @@ int ObTableSqlService::update_single_column(
     }
   }
 
+  if (OB_SUCC(ret)) {
+    const ObColumnSchemaV2 *origin_column_schema =
+        origin_table_schema.get_column_schema(new_column_schema.get_column_id());
+    if (new_column_schema.is_ai_column()) {
+      if (OB_FAIL(upsert_ai_column_for_column(
+              sql_client, new_table_schema, new_column_schema))) {
+        LOG_WARN("failed to persist modified AI column", K(ret), K(new_column_schema));
+      }
+    } else if (OB_NOT_NULL(origin_column_schema)
+               && origin_column_schema->is_ai_column()) {
+      ObAIColumnSqlService ai_column_service(schema_service_);
+      if (OB_FAIL(ai_column_service.delete_ai_column(
+              new_column_schema.get_table_id(), new_column_schema.get_column_id(),
+              new_column_schema.get_schema_version(), sql_client))) {
+        LOG_WARN("failed to delete converted AI column metadata", K(ret),
+                 K(new_column_schema));
+      }
+    }
+  }
+
+  return ret;
+}
+
+int ObTableSqlService::upsert_ai_column_for_column(
+    common::ObISQLClient &sql_client,
+    const ObTableSchema &table_schema,
+    const ObColumnSchemaV2 &column_schema)
+{
+  int ret = OB_SUCCESS;
+  const ObAIColumnSchema *stored_schema =
+      table_schema.get_ai_column_schema(column_schema.get_column_id());
+  if (OB_ISNULL(stored_schema)) {
+    stored_schema = table_schema.get_ai_column_schema(column_schema.get_column_name_str());
+  }
+  ObAIColumnSchema persisted_schema;
+  if (!column_schema.is_ai_column()) {
+    ret = OB_INVALID_ARGUMENT;
+    LOG_WARN("normal column cannot have AI metadata", K(ret), K(column_schema));
+  } else if (OB_ISNULL(stored_schema)) {
+    ret = OB_ERR_UNEXPECTED;
+    LOG_WARN("AI column has no attached metadata", K(ret), K(column_schema));
+  } else if (OB_FAIL(persisted_schema.assign(*stored_schema))) {
+    LOG_WARN("failed to copy AI column metadata", K(ret), K(column_schema));
+  } else {
+    persisted_schema.set_table_id(column_schema.get_table_id());
+    persisted_schema.set_column_id(column_schema.get_column_id());
+    persisted_schema.set_schema_version(column_schema.get_schema_version());
+    ObAIColumnSqlService ai_column_service(schema_service_);
+    if (OB_FAIL(ai_column_service.upsert_ai_column(persisted_schema, sql_client))) {
+      LOG_WARN("failed to upsert AI column metadata", K(ret), K(persisted_schema));
+    }
+  }
   return ret;
 }
 
@@ -1360,24 +1419,24 @@ int ObTableSqlService::delete_constraint(common::ObISQLClient &sql_client,
     } else if (cst_iter == table_schema.constraint_begin()) {
       if (OB_FAIL(constraint_history_sql.assign_fmt(
           "INSERT INTO %s(table_id, constraint_id, schema_version, is_deleted)"
-          " VALUES(%lu, %lu, %ld, %ld)",
+          " VALUES(%" PRIu64 ", %" PRIu64 ", %" PRId64 ", %" PRId64 ")",
           OB_ALL_CONSTRAINT_HISTORY_TNAME,
           ObSchemaUtils::get_extract_schema_id((*cst_iter)->get_table_id()),
           (*cst_iter)->get_constraint_id(), new_schema_version, is_deleted))) {
       } else if (OB_FAIL(constraint_sql.assign_fmt(
             "DELETE FROM %s WHERE (table_id, constraint_id)"
-            " IN ((%lu, %lu)",
+            " IN ((%" PRIu64 ", %" PRIu64 ")",
             OB_ALL_CONSTRAINT_TNAME,
             ObSchemaUtils::get_extract_schema_id((*cst_iter)->get_table_id()),
             (*cst_iter)->get_constraint_id()))) {
       }
     } else {
       if (OB_FAIL(constraint_history_sql.append_fmt(
-          ", (%lu, %lu, %ld, %ld)",
+          ", (%" PRIu64 ", %" PRIu64 ", %" PRId64 ", %" PRId64 ")",
           ObSchemaUtils::get_extract_schema_id((*cst_iter)->get_table_id()),
           (*cst_iter)->get_constraint_id(), new_schema_version, is_deleted))) {
       } else if (OB_FAIL(constraint_sql.append_fmt(
-          ", (%lu, %lu)",
+          ", (%" PRIu64 ", %" PRIu64 ")",
           ObSchemaUtils::get_extract_schema_id((*cst_iter)->get_table_id()),
           (*cst_iter)->get_constraint_id()))) {
       }
@@ -1390,13 +1449,13 @@ int ObTableSqlService::delete_constraint(common::ObISQLClient &sql_client,
         if (constraint_column_sql.empty()) {
           if (OB_FAIL(constraint_column_history_sql.assign_fmt(
               "INSERT INTO %s(table_id, constraint_id, column_id, schema_version, is_deleted)"
-              " VALUES(%lu, %lu, %lu, %ld, %ld)",
+              " VALUES(%" PRIu64 ", %" PRIu64 ", %" PRIu64 ", %" PRId64 ", %" PRId64 ")",
               OB_ALL_CONSTRAINT_COLUMN_HISTORY_TNAME,
               ObSchemaUtils::get_extract_schema_id((*cst_iter)->get_table_id()),
               (*cst_iter)->get_constraint_id(), *cst_col_iter, new_schema_version, is_deleted))) {
           } else if (OB_FAIL(constraint_column_sql.assign_fmt(
               "DELETE FROM %s WHERE (table_id, constraint_id, column_id)"
-              " IN ((%lu, %lu, %lu)",
+              " IN ((%" PRIu64 ", %" PRIu64 ", %" PRIu64 ")",
               OB_ALL_CONSTRAINT_COLUMN_TNAME,
               ObSchemaUtils::get_extract_schema_id((*cst_iter)->get_table_id()),
               (*cst_iter)->get_constraint_id(),
@@ -1404,11 +1463,11 @@ int ObTableSqlService::delete_constraint(common::ObISQLClient &sql_client,
           }
         } else {
           if (OB_FAIL(constraint_column_history_sql.append_fmt(
-              ", (%lu, %lu, %lu, %ld, %ld)",
+              ", (%" PRIu64 ", %" PRIu64 ", %" PRIu64 ", %" PRId64 ", %" PRId64 ")",
               ObSchemaUtils::get_extract_schema_id((*cst_iter)->get_table_id()),
               (*cst_iter)->get_constraint_id(), *cst_col_iter, new_schema_version, is_deleted))) {
           } else if (OB_FAIL(constraint_column_sql.append_fmt(
-              ", (%lu, %lu, %lu)",
+              ", (%" PRIu64 ", %" PRIu64 ", %" PRIu64 ")",
               ObSchemaUtils::get_extract_schema_id((*cst_iter)->get_table_id()),
               (*cst_iter)->get_constraint_id(),
               *cst_col_iter))) {
@@ -2035,6 +2094,15 @@ int ObTableSqlService::delete_single_column(
     }
   }
 
+  if (OB_SUCC(ret) && orig_column_schema.is_ai_column()) {
+    ObAIColumnSqlService ai_column_service(schema_service_);
+    if (OB_FAIL(ai_column_service.delete_ai_column(
+            table_id, column_id, new_schema_version, sql_client))) {
+      LOG_WARN("failed to delete dropped AI column metadata", K(ret),
+               K(table_id), K(column_id), K(new_schema_version));
+    }
+  }
+
   // log delete column
   if (OB_SUCC(ret) && record_ddl_operation) {
     ObSchemaOperation opt;
@@ -2053,6 +2121,21 @@ int ObTableSqlService::delete_single_column(
 bool ObTableSqlService::table_need_sync_schema_version(const ObTableSchema &table)
 {
   return (table.is_index_table() || table.is_aux_lob_table());
+}
+
+int ObTableSqlService::batch_add_ai_columns_for_create_table(
+    common::ObISQLClient &sql_client,
+    const ObIArray<ObTableSchema> &tables)
+{
+  int ret = OB_SUCCESS;
+  ObAIColumnSqlService ai_column_service(schema_service_);
+  for (int64_t i = 0; OB_SUCC(ret) && i < tables.count(); ++i) {
+    if (OB_FAIL(ai_column_service.create_ai_columns(tables.at(i), sql_client))) {
+      LOG_WARN("failed to persist AI columns for created table", K(ret), K(i),
+               "table_id", tables.at(i).get_table_id());
+    }
+  }
+  return ret;
 }
 
 int ObTableSqlService::inner_create_sys_table(ObTableSchema &table,
@@ -2154,6 +2237,9 @@ int ObTableSqlService::batch_create_table(ObIArray<ObTableSchema> &tables,
     } else if (FALSE_IT(time_guard.click("insert_all_table"))) {
     } else if (OB_FAIL(batch_add_columns_for_create_table(sql_client, tables))) {
     } else if (FALSE_IT(time_guard.click("insert_all_column"))) {
+    } else if (OB_FAIL(batch_add_ai_columns_for_create_table(sql_client, tables))) {
+      LOG_WARN("failed to batch add AI columns for create table", KR(ret), K(tables));
+    } else if (FALSE_IT(time_guard.click("insert_all_ai_column"))) {
     } else if (OB_FAIL(batch_add_constraints_for_create_table(sql_client, tables))) {
     } else if (FALSE_IT(time_guard.click("insert_all_cst"))) {
     } else if (OB_FAIL(batch_add_table_part_info(sql_client, tables))) {
@@ -2472,6 +2558,13 @@ int ObTableSqlService::update_table_attribute(ObISQLClient &sql_client,
   if (OB_SUCC(ret)) {
     const bool only_history = true;
     if (OB_FAIL(add_table(sql_client, new_table_schema, update_object_status_ignore_version, only_history))) {
+    } else if (new_table_schema.get_ai_column_schema_count() > 0
+               && OB_FAIL(ObAIColumnSqlService(schema_service_).create_ai_columns(
+                              new_table_schema, sql_client))) {
+      // Keep the table update and AI metadata upsert adjacent so both remain
+      // in the DDL transaction.
+      LOG_WARN("failed to persist AI column metadata", K(ret),
+               K(new_table_schema));
     } else {
       ObSchemaOperation opt;
       
@@ -3567,7 +3660,7 @@ int ObTableSqlService::batch_insert_ori_schema_version(
         if (OB_FAIL(insert_sql_string.append(", "))) {
         }
       }
-      if (FAILEDx(insert_sql_string.append_fmt("(%lu, %ld, now(6), now(6))",
+      if (FAILEDx(insert_sql_string.append_fmt("(%" PRIu64 ", %" PRId64 ", now(6), now(6))",
               ObSchemaUtils::get_extract_schema_id(table_id),
               ori_schema_version))) {
       } else {
@@ -3657,7 +3750,7 @@ int ObTableSqlService::delete_from_all_foreign_key(ObISQLClient &sql_client,
   // insert into __all_foreign_key_history
   if (OB_FAIL(sql.assign_fmt(
       "INSERT INTO %s(foreign_key_id,schema_version,is_deleted,child_table_id,parent_table_id)"
-      " VALUES(%lu,%ld,%ld,%lu,%lu)",
+      " VALUES(%" PRIu64 ",%" PRId64 ",%" PRId64 ",%" PRIu64 ",%" PRIu64 ")",
       OB_ALL_FOREIGN_KEY_HISTORY_TNAME,
       ObSchemaUtils::get_extract_schema_id(foreign_key_info.foreign_key_id_),
       new_schema_version, is_deleted,
@@ -3669,7 +3762,7 @@ int ObTableSqlService::delete_from_all_foreign_key(ObISQLClient &sql_client,
   }
   // delete from __all_foreign_key
   if (OB_SUCC(ret)) {
-    if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE foreign_key_id = %lu",
+    if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE foreign_key_id = %" PRIu64 "",
                               OB_ALL_FOREIGN_KEY_TNAME,
                               ObSchemaUtils::get_extract_schema_id(foreign_key_info.foreign_key_id_)))) {
     } else if (OB_FAIL(sql_client.write(sql.ptr(), affected_rows))) {
@@ -3696,7 +3789,7 @@ int ObTableSqlService::delete_from_all_foreign_key_column(ObISQLClient &sql_clie
   // insert into __all_foreign_key_column_history
   if (OB_FAIL(sql.assign_fmt(
       "INSERT INTO %s(foreign_key_id,child_column_id,parent_column_id,schema_version,is_deleted,position)"
-      " VALUES(%lu,%lu,%lu,%ld,%ld,%lu)",
+      " VALUES(%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRId64 ",%" PRId64 ",%" PRIu64 ")",
       OB_ALL_FOREIGN_KEY_COLUMN_HISTORY_TNAME,
       ObSchemaUtils::get_extract_schema_id(foreign_key_id),
       child_column_id, parent_column_id, new_schema_version, is_deleted, fk_column_pos))) {
@@ -3706,7 +3799,7 @@ int ObTableSqlService::delete_from_all_foreign_key_column(ObISQLClient &sql_clie
   }
   if (OB_SUCC(ret)) {
     // delete from __all_foreign_key_column
-    if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE foreign_key_id = %lu AND child_column_id = %lu AND parent_column_id = %lu",
+    if (OB_FAIL(sql.assign_fmt("DELETE FROM %s WHERE foreign_key_id = %" PRIu64 " AND child_column_id = %" PRIu64 " AND parent_column_id = %" PRIu64 "",
                               OB_ALL_FOREIGN_KEY_COLUMN_TNAME,
                               ObSchemaUtils::get_extract_schema_id(foreign_key_id),
                               child_column_id, parent_column_id))) {
@@ -4606,10 +4699,10 @@ int ObTableSqlService::format_delete_mock_table_column_dml_sql(
     ObDMLSqlSplicer dml;
     if (OB_FAIL(dml.add_pk_column("mock_fk_parent_table_id", ObSchemaUtils::get_extract_schema_id(mock_fk_parent_table_schema.get_mock_fk_parent_table_id())))) {
     } else if (OB_FAIL(dml.splice_delete_sql(OB_ALL_MOCK_FK_PARENT_TABLE_COLUMN_TNAME, column_sql))) {
-    } else if (OB_FAIL(column_sql.append_fmt(" AND parent_column_id in (%lu", mock_fk_parent_table_schema.get_column_array().at(0).first))) {
+    } else if (OB_FAIL(column_sql.append_fmt(" AND parent_column_id in (%" PRIu64 "", mock_fk_parent_table_schema.get_column_array().at(0).first))) {
     } else {
       for (int64_t i = 1; OB_SUCC(ret) && i < mock_fk_parent_table_schema.get_column_array().count(); ++i) {
-        if (OB_FAIL(column_sql.append_fmt(", %lu", mock_fk_parent_table_schema.get_column_array().at(i).first))) {
+        if (OB_FAIL(column_sql.append_fmt(", %" PRIu64 "", mock_fk_parent_table_schema.get_column_array().at(i).first))) {
         }
       }
       if (FAILEDx(column_sql.append_fmt(")"))) {

@@ -42,6 +42,8 @@
 #include "sql/engine/cmd/ob_partition_executor_utils.h"
 
 #include "sql/printer/ob_select_stmt_printer.h"
+#include "share/schema/ob_ai_column_schema.h"
+#include "share/schema/ob_latest_schema_guard.h"
 #include "share/ob_structured_event_logger.h"
 namespace oceanbase
 {
@@ -89,7 +91,7 @@ int ObCreateTableExecutor::ObInsSQLPrinter::inner_print(char *buf, int64_t buf_l
   const ObSelectStmt *select_stmt = NULL;
   int64_t pos1 = 0;
   uint64_t insert_mode = 0;
-  
+
   if (OB_ISNULL(stmt_) || OB_ISNULL(select_stmt= stmt_->get_sub_select())) {
     ret = OB_ERR_UNEXPECTED;
   } else {
@@ -231,7 +233,7 @@ int ObCreateTableExecutor::prepare_alter_arg(ObCreateTableStmt &stmt,
   alter_table_arg.session_id_ = my_session->get_sessid_for_table();
   alter_table_schema->alter_type_ = OB_DDL_ALTER_TABLE;
   alter_table_arg.is_inner_ = my_session->is_inner();
-  
+
   if (OB_FAIL(alter_table_arg.tz_info_wrap_.deep_copy(my_session->get_tz_info_wrap()))) {
   } else if (OB_FAIL(alter_table_schema->assign(table_schema))) {
   } else if (!table_schema.is_mysql_tmp_table()
@@ -257,11 +259,11 @@ int ObCreateTableExecutor::prepare_drop_arg(const ObCreateTableStmt &stmt,
   const ObString &db_name = stmt.get_database_name();
   const ObString &tab_name = stmt.get_table_name();
   drop_table_arg.if_exist_ = true;
-  
+
   drop_table_arg.to_recyclebin_ = false;
   drop_table_arg.table_type_ = USER_TABLE;
   drop_table_arg.session_id_ = my_session->get_sessid_for_table();
-  
+
   int64_t foreign_key_checks = 0;
   my_session->get_foreign_key_checks(foreign_key_checks);
   drop_table_arg.foreign_key_checks_ = foreign_key_checks;
@@ -302,7 +304,7 @@ int ObCreateTableExecutor::execute_ctas(ObExecContext &ctx,
       if (OB_FAIL(ob_write_string(allocator, my_session->get_current_query_string(), cur_query))) {
       }
     }
-    
+
     if (OB_SUCC(ret)) {
       if (OB_FAIL(prepare_stmt(stmt, *my_session, create_table_name))) {
       } else if (OB_FAIL(prepare_ins_arg(stmt, my_session, ctx.get_sql_ctx()->schema_guard_, &plan_ctx->get_param_store(), ins_sql))) {
@@ -331,7 +333,7 @@ int ObCreateTableExecutor::execute_ctas(ObExecContext &ctx,
         if (OB_INVALID_VERSION == create_table_res.schema_version_) {
           ret = OB_ERR_UNEXPECTED;
         } else {
-          
+
           if (OB_FAIL(gctx.schema_service_->async_refresh_schema(create_table_res.schema_version_))) {
           }
         }
@@ -426,7 +428,7 @@ int ObCreateTableExecutor::execute_ctas(ObExecContext &ctx,
       } else {
       }
       char table_info_buffer[256];
-      snprintf(table_info_buffer, sizeof(table_info_buffer), "table_id:%ld, hidden_table_id:%ld",
+      snprintf(table_info_buffer, sizeof(table_info_buffer), "table_id:%" PRId64 ", hidden_table_id:%" PRId64,
                 alter_table_arg.table_id_, alter_table_arg.hidden_table_id_);
       SERVER_EVENT_ADD("ddl", "create table as select execute finish",
         "ret", ret,
@@ -451,7 +453,7 @@ int ObCreateTableExecutor::execute(ObExecContext &ctx, ObCreateTableStmt &stmt)
   ObSelectStmt *select_stmt = stmt.get_sub_select();
   const ObTableSchema &table_schema = create_table_arg.schema_;
   ObSQLSessionInfo *my_session = ctx.get_my_session();
-  
+
   if (OB_ISNULL(my_session)) {
     ret = OB_ERR_UNEXPECTED;
   } else if (OB_FAIL(stmt.get_first_stmt(first_stmt))) {
@@ -568,6 +570,294 @@ int ObAlterTableExecutor::refresh_schema_for_table()
   return ret;
 }
 
+namespace
+{
+
+int append_ai_backfill_identifier(ObSqlString &sql, const ObString &identifier)
+{
+  int ret = OB_SUCCESS;
+  if (OB_FAIL(sql.append("`"))) {
+    LOG_WARN("failed to append identifier prefix", K(ret));
+  }
+  for (int64_t i = 0; OB_SUCC(ret) && i < identifier.length(); ++i) {
+    if ('`' == identifier.ptr()[i]) {
+      if (OB_FAIL(sql.append("``"))) {
+        LOG_WARN("failed to escape identifier", K(ret), K(identifier));
+      }
+    } else if (OB_FAIL(sql.append(identifier.ptr() + i, 1))) {
+      LOG_WARN("failed to append identifier", K(ret), K(identifier));
+    }
+  }
+  if (OB_SUCC(ret) && OB_FAIL(sql.append("`"))) {
+    LOG_WARN("failed to append identifier suffix", K(ret));
+  }
+  return ret;
+}
+
+bool is_ai_retry_identifier_char(const char c)
+{
+  return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
+      || ('0' <= c && c <= '9') || '_' == c || '$' == c;
+}
+
+int append_ai_retry_status_expr(ObSqlString &sql,
+                                const ObString &state_column_name)
+{
+  int ret = OB_SUCCESS;
+  if (OB_FAIL(sql.append("(CASE "))) {
+  } else if (OB_FAIL(append_ai_backfill_identifier(sql, state_column_name))) {
+  } else if (OB_FAIL(sql.append(
+                 " WHEN 1 THEN 'PENDING'"
+                 " WHEN 2 THEN 'READY'"
+                 " WHEN 3 THEN 'FAILED'"
+                 " ELSE 'INVALID' END)"))) {
+  }
+  return ret;
+}
+
+// STATUS is a pseudo column only inside AI COLUMN RETRY.  Quoted identifiers
+// are deliberately left untouched, so a real column named `status` remains
+// addressable.  String literals and quoted identifiers are also left untouched.
+int append_ai_retry_predicate(ObSqlString &sql,
+                              const ObString &predicate,
+                              const ObString &state_column_name)
+{
+  int ret = OB_SUCCESS;
+  int64_t pos = 0;
+  char quote = '\0';
+  while (OB_SUCC(ret) && pos < predicate.length()) {
+    const char c = predicate.ptr()[pos];
+    if ('\0' != quote) {
+      if (OB_FAIL(sql.append(predicate.ptr() + pos, 1))) {
+      } else if ('\\' == c && '`' != quote && pos + 1 < predicate.length()) {
+        ++pos;
+        if (OB_FAIL(sql.append(predicate.ptr() + pos, 1))) {
+        }
+      } else if (c == quote) {
+        if (pos + 1 < predicate.length()
+            && predicate.ptr()[pos + 1] == quote) {
+          ++pos;
+          if (OB_FAIL(sql.append(predicate.ptr() + pos, 1))) {
+          }
+        } else {
+          quote = '\0';
+        }
+      }
+      ++pos;
+    } else if ('\'' == c || '"' == c || '`' == c) {
+      quote = c;
+      if (OB_FAIL(sql.append(predicate.ptr() + pos, 1))) {
+      }
+      ++pos;
+    } else if (is_ai_retry_identifier_char(c)) {
+      const int64_t begin = pos;
+      while (pos < predicate.length()
+             && is_ai_retry_identifier_char(predicate.ptr()[pos])) {
+        ++pos;
+      }
+      const ObString token(static_cast<int32_t>(pos - begin),
+                           predicate.ptr() + begin);
+      if (0 == token.case_compare("STATUS")) {
+        if (OB_FAIL(append_ai_retry_status_expr(sql, state_column_name))) {
+          LOG_WARN("failed to append AI retry STATUS expression", K(ret));
+        }
+      } else if (OB_FAIL(sql.append(token))) {
+      }
+    } else {
+      if (OB_FAIL(sql.append(predicate.ptr() + pos, 1))) {
+      }
+      ++pos;
+    }
+  }
+  return ret;
+}
+
+int enumerate_ai_column_rows(obcall::ObAlterTableArg &alter_table_arg,
+                             ObSQLSessionInfo &session,
+                             const ObString &single_column_name,
+                             const ObString &predicate)
+{
+  int ret = OB_SUCCESS;
+  ObSEArray<ObString, 4> target_column_names;
+  ObSchemaGetterGuard runtime_schema_guard;
+  const ObTableSchema *runtime_table_schema = NULL;
+  const ObTableSchema *table_schema = NULL;
+  const ObDatabaseSchema *database_schema = NULL;
+  sqlclient::ObISQLConnectionGuard conn_guard;
+  sqlclient::ObISQLConnection *conn = NULL;
+  bool original_autocommit = true;
+  const bool old_internal_dml = session.is_ai_column_internal_dml();
+  const uint64_t old_backfill_column_id =
+      session.get_ai_column_backfill_column_id();
+
+  if (!single_column_name.empty()) {
+    if (OB_FAIL(target_column_names.push_back(single_column_name))) {
+      LOG_WARN("failed to collect explicit AI column action", K(ret),
+               K(single_column_name));
+    }
+  } else {
+    const AlterTableSchema &changes = alter_table_arg.alter_table_schema_;
+    for (int64_t i = 0; OB_SUCC(ret) && i < changes.get_ai_column_schema_count(); ++i) {
+      const ObAIColumnSchema *definition = changes.get_ai_column_schema_by_idx(i);
+      if (OB_ISNULL(definition)) {
+        ret = OB_ERR_UNEXPECTED;
+      } else if (OB_FAIL(target_column_names.push_back(definition->get_column_name()))) {
+        LOG_WARN("failed to collect AI column for backfill", K(ret));
+      }
+    }
+  }
+
+  ObLatestSchemaGuard latest_guard(GCTX.schema_service_);
+  if (OB_FAIL(ret) || target_column_names.empty()) {
+  } else if (OB_ISNULL(GCTX.schema_service_)) {
+    ret = OB_ERR_UNEXPECTED;
+    LOG_WARN("schema service is null for AI backfill", K(ret));
+  } else if (OB_FAIL(GCTX.schema_service_->get_runtime_schema_guard(
+                 runtime_schema_guard))) {
+    LOG_WARN("failed to get runtime schema for AI backfill", K(ret));
+  } else if (OB_FAIL(runtime_schema_guard.get_table_schema(
+                 alter_table_arg.alter_table_schema_.get_origin_database_name(),
+                 alter_table_arg.alter_table_schema_.get_origin_table_name(),
+                 false, runtime_table_schema))) {
+    LOG_WARN("failed to resolve altered table for AI backfill", K(ret),
+             K(alter_table_arg.alter_table_schema_.get_origin_database_name()),
+             K(alter_table_arg.alter_table_schema_.get_origin_table_name()));
+  } else if (OB_ISNULL(runtime_table_schema)) {
+    ret = OB_TABLE_NOT_EXIST;
+    LOG_WARN("runtime altered table is null for AI backfill", K(ret));
+  } else if (OB_FAIL(latest_guard.get_table_schema(
+                 runtime_table_schema->get_table_id(), table_schema))) {
+    LOG_WARN("failed to load altered table for AI backfill", K(ret),
+             K(runtime_table_schema->get_table_id()));
+  } else if (OB_ISNULL(table_schema)) {
+    ret = OB_TABLE_NOT_EXIST;
+    LOG_WARN("altered table is null for AI backfill", K(ret),
+             K(runtime_table_schema->get_table_id()));
+  } else if (OB_FAIL(latest_guard.get_database_schema(
+                 table_schema->get_database_id(), database_schema))) {
+    LOG_WARN("failed to load AI backfill database", K(ret),
+             K(table_schema->get_database_id()));
+  } else if (OB_ISNULL(database_schema)) {
+    ret = OB_ERR_UNEXPECTED;
+    LOG_WARN("AI backfill database is null", K(ret),
+             K(table_schema->get_database_id()));
+  } else if (OB_FAIL(session.get_autocommit(original_autocommit))) {
+    LOG_WARN("failed to get autocommit for AI backfill", K(ret));
+  } else if (!original_autocommit && OB_FAIL(session.set_autocommit(true))) {
+    LOG_WARN("failed to enable autocommit for AI backfill", K(ret));
+  } else if (OB_FAIL(query::ObInnerSQLConnectionAccess::
+                 create_connection_with_external_session(&session, conn_guard))) {
+    LOG_WARN("failed to create AI backfill connection", K(ret));
+  } else if (OB_ISNULL(conn = conn_guard.get_ptr())) {
+    ret = OB_INNER_STAT_ERROR;
+    LOG_WARN("AI backfill connection is null", K(ret));
+  }
+
+  session.set_ai_column_internal_dml(false);
+  for (int64_t i = 0; OB_SUCC(ret) && i < target_column_names.count(); ++i) {
+    const ObColumnSchemaV2 *result_column =
+        table_schema->get_column_schema(target_column_names.at(i));
+    const ObAIColumnSchema *ai_schema = OB_ISNULL(result_column)
+        ? NULL : table_schema->get_ai_column_schema(
+                     result_column->get_column_id());
+    const ObColumnSchemaV2 *trigger_column = NULL;
+    const ObColumnSchemaV2 *state_column = NULL;
+    if (OB_ISNULL(result_column) || OB_ISNULL(ai_schema)) {
+      ret = OB_ERR_UNEXPECTED;
+      LOG_WARN("AI column action metadata is missing", K(ret),
+               K(target_column_names.at(i)));
+    } else if (OB_ISNULL(state_column = table_schema->get_column_schema(
+                                      ai_schema->get_state_column_id()))) {
+      ret = OB_ERR_UNEXPECTED;
+      LOG_WARN("AI column state metadata is missing", K(ret), KPC(ai_schema));
+    } else if (!ai_schema->get_dependency_column_ids().empty()) {
+      trigger_column = table_schema->get_column_schema(ai_schema->get_dependency_column_ids().at(0));
+      if (OB_NOT_NULL(trigger_column) && trigger_column->is_generated_column()) {
+        ObSEArray<uint64_t, 4> inputs;
+        if (OB_FAIL(trigger_column->get_cascaded_column_ids(inputs))) {
+          LOG_WARN("failed to get AI input's base columns", K(ret));
+        } else {
+          trigger_column = inputs.empty() ? nullptr : table_schema->get_column_schema(inputs.at(0));
+        }
+      }
+    }
+    if (OB_SUCC(ret) && OB_ISNULL(trigger_column)) {
+      for (ObTableSchema::const_column_iterator column_iter =
+               table_schema->column_begin();
+           OB_ISNULL(trigger_column)
+               && column_iter != table_schema->column_end();
+           ++column_iter) {
+        const ObColumnSchemaV2 *candidate = *column_iter;
+        if (OB_NOT_NULL(candidate) && !candidate->is_ai_column()
+            && !candidate->is_hidden() && !candidate->is_generated_column()) {
+          trigger_column = candidate;
+        }
+      }
+    }
+
+    ObSqlString sql;
+    int64_t affected_rows = 0;
+    if (OB_SUCC(ret) && OB_ISNULL(trigger_column)) {
+      ret = OB_ERR_UNEXPECTED;
+      LOG_WARN("AI backfill has no ordinary trigger column", K(ret),
+               KPC(ai_schema));
+    } else if (OB_SUCC(ret) && OB_FAIL(sql.append("UPDATE /*+ USE_PLAN_CACHE(NONE) */ "))) {
+      LOG_WARN("failed to start AI backfill SQL", K(ret));
+    } else if (OB_SUCC(ret) && OB_FAIL(append_ai_backfill_identifier(
+                   sql, database_schema->get_database_name_str()))) {
+      LOG_WARN("failed to append AI backfill database", K(ret));
+    } else if (OB_SUCC(ret) && OB_FAIL(sql.append("."))) {
+      LOG_WARN("failed to append AI backfill qualifier", K(ret));
+    } else if (OB_SUCC(ret) && OB_FAIL(append_ai_backfill_identifier(
+                   sql, table_schema->get_table_name_str()))) {
+      LOG_WARN("failed to append AI backfill table", K(ret));
+    } else if (OB_SUCC(ret) && OB_FAIL(sql.append(" SET "))) {
+      LOG_WARN("failed to append AI backfill SET", K(ret));
+    } else if (OB_SUCC(ret) && OB_FAIL(append_ai_backfill_identifier(
+                   sql, trigger_column->get_column_name_str()))) {
+      LOG_WARN("failed to append AI backfill trigger column", K(ret));
+    } else if (OB_SUCC(ret) && OB_FAIL(sql.append(" = "))) {
+      LOG_WARN("failed to append AI backfill assignment", K(ret));
+    } else if (OB_SUCC(ret) && OB_FAIL(append_ai_backfill_identifier(
+                   sql, trigger_column->get_column_name_str()))) {
+      LOG_WARN("failed to finish AI backfill assignment", K(ret));
+    } else if (OB_SUCC(ret) && !predicate.empty()
+               && OB_FAIL(sql.append(" WHERE "))) {
+      LOG_WARN("failed to append AI retry WHERE", K(ret));
+    } else if (OB_SUCC(ret) && !predicate.empty()
+               && OB_FAIL(append_ai_retry_predicate(
+                      sql, predicate, state_column->get_column_name_str()))) {
+      LOG_WARN("failed to append AI retry predicate", K(ret), K(predicate));
+    } else if (OB_SUCC(ret)) {
+      session.set_ai_column_backfill_column_id(
+          result_column->get_column_id());
+      if (OB_FAIL(conn->execute_write(sql.string(), affected_rows, false))) {
+        LOG_WARN("failed to enumerate existing AI column rows", K(ret),
+                 K(sql), K(result_column->get_column_id()));
+      } else {
+        LOG_INFO("enumerated existing rows for AI column action",
+                 K(table_schema->get_table_id()),
+                 K(result_column->get_column_id()));
+      }
+    }
+  }
+
+  session.set_ai_column_backfill_column_id(old_backfill_column_id);
+  session.set_ai_column_internal_dml(old_internal_dml);
+  if (!original_autocommit) {
+    const int tmp_ret = session.set_autocommit(false);
+    if (OB_SUCCESS != tmp_ret) {
+      LOG_WARN("failed to restore autocommit after AI backfill", K(tmp_ret));
+      if (OB_SUCC(ret)) {
+        ret = tmp_ret;
+      }
+    }
+  }
+  return ret;
+}
+
+} // namespace
+
 /* From version 3100 onwards, the alter table logic is to put index creation and other operations into the same rpc sent to rs, and after returning, synchronize each created index, etc., if an index creation fails, roll back all indexes
    MySQL mode supports alter table to perform index creation operations and other operations simultaneously, need to ensure that rs processes drop index after processing add index
    Otherwise, prefix indexes will have issues:
@@ -588,7 +878,7 @@ int ObAlterTableExecutor::alter_table_rpc_v2(
   ObSArray<obcall::ObIndexArg *> add_index_arg_list;
   ObSArray<obcall::ObIndexArg *> drop_index_args;
   alter_table_arg.index_arg_list_.reset();
-  
+
   if (OB_ISNULL(my_session)) {
     ret = OB_INVALID_ARGUMENT;
   } else {
@@ -696,7 +986,7 @@ int ObAlterTableExecutor::alter_table_rpc_v2(
       // Rollback all established index
       if (OB_FAIL(ret)) {
         int tmp_ret = OB_SUCCESS;
-        
+
         for (int64_t i = 0; (OB_SUCCESS == tmp_ret) && (i < add_index_arg_list.size()); ++i) {
           if (failed_index_no == i) {
             // Synchronization index building logic has already deleted this failure
@@ -705,8 +995,8 @@ int ObAlterTableExecutor::alter_table_rpc_v2(
             obcall::ObDropIndexArg drop_index_arg;
             obcall::ObDropIndexRes drop_index_res;
             obcall::ObCreateIndexArg *create_index_arg = static_cast<obcall::ObCreateIndexArg *>(add_index_arg_list.at(i));
-            
-            
+
+
             drop_index_arg.index_table_id_ = res.res_arg_array_.at(i).schema_id_;
             drop_index_arg.session_id_ = create_index_arg->session_id_;
             drop_index_arg.index_name_ = create_index_arg->index_name_;
@@ -763,6 +1053,19 @@ int ObAlterTableExecutor::execute(ObExecContext &ctx, ObAlterTableStmt &stmt)
   OV (OB_NOT_NULL(task_exec_ctx = GET_SQL_EXECUTOR_CTX(ctx)), OB_NOT_INIT);
   if (OB_FAIL(ret)) {
     // do nothing
+  } else if (stmt.is_retry_ai_column()) {
+    ObSQLSessionInfo *my_session = ctx.get_my_session();
+    if (OB_ISNULL(my_session)) {
+      ret = OB_ERR_UNEXPECTED;
+      LOG_WARN("failed to get session for AI column retry", K(ret));
+    } else if (OB_FAIL(enumerate_ai_column_rows(
+                   alter_table_arg, *my_session,
+                   stmt.get_retry_ai_column_name(),
+                   stmt.get_retry_ai_column_predicate()))) {
+      LOG_WARN("failed to retry AI column rows", K(ret),
+               K(stmt.get_retry_ai_column_name()),
+               K(stmt.get_retry_ai_column_predicate()));
+    }
   } else if (stmt.is_alter_triggers()) {
     if (stmt.get_tg_arg().trigger_infos_.count() > 0) {
       stmt.get_tg_arg().ddl_stmt_str_ = first_stmt;
@@ -868,8 +1171,18 @@ int ObAlterTableExecutor::execute(ObExecContext &ctx, ObAlterTableStmt &stmt)
         }
       }
     }
+    if (OB_SUCC(ret) && alter_table_arg.alter_table_schema_.get_ai_column_schema_count() > 0) {
+      if (OB_FAIL(refresh_schema_for_table())) {
+        LOG_WARN("failed to refresh schema before AI column backfill", K(ret));
+      } else if (OB_FAIL(enumerate_ai_column_rows(
+                     alter_table_arg, *my_session,
+                     ObString(), ObString()))) {
+        LOG_WARN("failed to backfill AI column definitions", K(ret),
+                 K(alter_table_arg.table_id_));
+      }
+    }
     char table_info_buffer[256];
-    snprintf(table_info_buffer, sizeof(table_info_buffer), "table_id:%ld, hidden_table_id:%ld", 
+    snprintf(table_info_buffer, sizeof(table_info_buffer), "table_id:%" PRId64 ", hidden_table_id:%" PRId64,
               alter_table_arg.table_id_, alter_table_arg.hidden_table_id_);
 
     SERVER_EVENT_ADD("ddl", "alter table execute finish",
@@ -1270,7 +1583,7 @@ int ObAlterTableExecutor::check_alter_part_key(ObExecContext &ctx,
     AlterTableSchema &table_schema = const_cast<AlterTableSchema &>(arg.alter_table_schema_);
     share::schema::ObTableSchema::const_column_iterator it_begin = table_schema.column_begin();
     share::schema::ObTableSchema::const_column_iterator it_end = table_schema.column_end();
-    
+
     schema_guard.set_session_id(arg.session_id_);
     const ObString &origin_database_name = table_schema.get_origin_database_name();
     const ObString &origin_table_name = table_schema.get_origin_table_name();
@@ -1453,26 +1766,23 @@ int ObCommentExecutor::execute(ObExecContext &ctx, ObAlterTableStmt &stmt)
     ObSQLSessionInfo *my_session = nullptr;
     obcall::ObSetCommentArg set_comment_arg;
     obcall::ObParallelDDLRes set_comment_res;
-    
+
     alter_table_arg.ddl_stmt_str_ = first_stmt;
     alter_table_arg.is_parallel_ = true;
     my_session = ctx.get_my_session();
     int64_t start_time = ObTimeUtility::current_time();
-    ObTimeoutCtx tctx;
-    const int64_t rpc_timeout = OB_DEFAULT_RPC_TIMEOUT;
     if (OB_ISNULL(my_session)) {
       ret = OB_ERR_UNEXPECTED;
     } else if (OB_INVALID_ID == alter_table_arg.session_id_
                && FALSE_IT(alter_table_arg.session_id_ = my_session->get_sessid_for_table())) {
       // should not in this field
-    } else if (OB_FAIL(tctx.set_timeout(rpc_timeout))) {
     } else if (OB_FAIL(assign_alter_to_comment_(alter_table_arg, set_comment_arg))) {
     } else if (OB_FAIL(query::serialize_root_service_call(
                    [&]{ return ctx.root_command_service().set_comment(set_comment_arg, set_comment_res); }))) {
     } else {
       int64_t refresh_time = ObTimeUtility::current_time();
       if (OB_FAIL(ObDDLExecutorUtil::wait_local_schema_visible(
-          tctx, my_session, set_comment_res.schema_version_))) {
+          my_session, set_comment_res.schema_version_))) {
       }
       int64_t end_time = ObTimeUtility::current_time();
       LOG_INFO("[parallel_comment_table]", KR(ret),
@@ -1533,7 +1843,7 @@ int ObDropTableExecutor::execute(ObExecContext &ctx, ObDropTableStmt &stmt)
   ObString first_stmt;
   ObSQLSessionInfo *my_session = NULL;
   int64_t foreign_key_checks = 0;
-  
+
   const ObTableType table_type = drop_table_arg.table_type_;
   if (OB_FAIL(stmt.get_first_stmt(first_stmt))) {
   } else {
@@ -1561,14 +1871,12 @@ int ObDropTableExecutor::execute(ObExecContext &ctx, ObDropTableStmt &stmt)
         if (is_parallel_drop) {
           int64_t start_time = ObTimeUtility::current_time();
           obcall::ObDropTableRes res;
-          ObTimeoutCtx timeout_ctx;
           tmp_arg.is_parallel_ = true;
-          if (OB_FAIL(timeout_ctx.set_timeout(OB_DEFAULT_RPC_TIMEOUT))) {
-          } else if (OB_FAIL(ctx.root_command_service().parallel_drop_table(drop_table_arg, res))) {
+          if (OB_FAIL(ctx.root_command_service().parallel_drop_table(drop_table_arg, res))) {
           } else {
             int64_t refresh_time = ObTimeUtility::current_time();
             if (!res.do_nothing_ && OB_FAIL(ObDDLExecutorUtil::wait_local_schema_visible(
-                                            timeout_ctx, my_session, res.schema_version_))) {
+                                            my_session, res.schema_version_))) {
               LOG_ERROR("fail to wait for local schema visibility", KR(ret), K(res));
             }
             int64_t end_time = ObTimeUtility::current_time();
@@ -1603,7 +1911,7 @@ int ObDropTableExecutor::execute(ObExecContext &ctx, ObDropTableStmt &stmt)
           SQL_ENG_LOG(INFO, "finish drop table execute.", KR(ret), "ddl_event_info", ObDDLEventInfo(GCTX.self_addr()));
         }
       }
-    }    
+    }
   }
 
   return ret;
@@ -1651,7 +1959,7 @@ int ObTruncateTableExecutor::check_use_parallel_truncate(const obcall::ObTruncat
   int ret = OB_SUCCESS;
   use_parallel_truncate = false;
   const ObTableSchema *table_schema = NULL;
-  
+
   const ObString table_name = arg.table_name_;
   const ObString database_name = arg.database_name_;
   share::schema::ObSchemaGetterGuard schema_guard;
@@ -1701,7 +2009,7 @@ int ObTruncateTableExecutor::execute(ObExecContext &ctx, ObTruncateTableStmt &st
       tmp_arg.foreign_key_checks_ = foreign_key_checks;
       int64_t affected_rows = 0;
       bool use_parallel_truncate = false;
-      
+
       if (OB_FAIL(check_use_parallel_truncate(truncate_table_arg, use_parallel_truncate))) {
       } else if (!use_parallel_truncate) {
         if (OB_FAIL(query::serialize_root_service_call(
@@ -1713,41 +2021,38 @@ int ObTruncateTableExecutor::execute(ObExecContext &ctx, ObTruncateTableStmt &st
         }
       } else {
         // new parallel truncate
-        ObTimeoutCtx timeout_ctx;
         tmp_arg.is_parallel_ = true;
-        if (OB_FAIL(timeout_ctx.set_timeout(OB_DEFAULT_RPC_TIMEOUT))) {
-        } else {
-          int64_t start_time = ObTimeUtility::current_time();
-          while (OB_SUCC(ret)) {
-            DEBUG_SYNC(BEFORE_PARELLEL_TRUNCATE);
-            if (OB_FAIL(query::serialize_root_service_call(
-                    [&]{ return ctx.root_command_service().truncate_table_v2(truncate_table_arg, res); }))) {
-              if ((OB_TRY_LOCK_ROW_CONFLICT == ret || OB_TIMEOUT == ret || OB_NOT_MASTER == ret
-                    || OB_RS_NOT_MASTER == ret || OB_RS_SHUTDOWN == ret || OB_SERVER_RUNTIME_NOT_READY == ret) && timeout_ctx.get_timeout() > 0) {
-                ob_usleep(1 * 1000 * 1000);
-                // retry
-                ret = OB_SUCCESS;
-              }
-            } else {
-              // success
-              break;
+        int64_t start_time = ObTimeUtility::current_time();
+        while (OB_SUCC(ret)) {
+          DEBUG_SYNC(BEFORE_PARELLEL_TRUNCATE);
+          if (OB_FAIL(query::serialize_root_service_call(
+                  [&]{ return ctx.root_command_service().truncate_table_v2(truncate_table_arg, res); }))) {
+            if ((OB_TRY_LOCK_ROW_CONFLICT == ret || OB_TIMEOUT == ret || OB_NOT_MASTER == ret
+                  || OB_RS_NOT_MASTER == ret || OB_RS_SHUTDOWN == ret || OB_SERVER_RUNTIME_NOT_READY == ret)
+                && OB_SUCCESS == ObDDLExecutorUtil::check_ddl_status()) {
+              ob_usleep(1 * 1000 * 1000);
+              // retry
+              ret = OB_SUCCESS;
             }
+          } else {
+            // success
+            break;
           }
-          int64_t step_time = ObTimeUtility::current_time();
-          LOG_INFO("truncate_table_v2 finish trans", K(ret), "cost", step_time-start_time, "table_name", truncate_table_arg.table_name_, K(res));
-          if (OB_FAIL(ret)) {
-          } else if (!res.is_valid()) {
-            ret = OB_ERR_UNEXPECTED;
-          } else if (OB_FAIL(ObDDLExecutorUtil::wait_local_schema_visible(
-                     timeout_ctx, my_session, res.task_id_))) {
-          }
-          int64_t end_time = ObTimeUtility::current_time();
-          LOG_INFO("truncate_table_v2", KR(ret), "cost", end_time-start_time,
-                                                "trans_cost", step_time - start_time,
-                                                "wait_refresh", end_time - step_time,
-                                                "table_name", truncate_table_arg.table_name_,
-                                                K(res));
         }
+        int64_t step_time = ObTimeUtility::current_time();
+        LOG_INFO("truncate_table_v2 finish trans", K(ret), "cost", step_time-start_time, "table_name", truncate_table_arg.table_name_, K(res));
+        if (OB_FAIL(ret)) {
+        } else if (!res.is_valid()) {
+          ret = OB_ERR_UNEXPECTED;
+        } else if (OB_FAIL(ObDDLExecutorUtil::wait_local_schema_visible(
+                   my_session, res.task_id_))) {
+        }
+        int64_t end_time = ObTimeUtility::current_time();
+        LOG_INFO("truncate_table_v2", KR(ret), "cost", end_time-start_time,
+                                              "trans_cost", step_time - start_time,
+                                              "wait_refresh", end_time - step_time,
+                                              "table_name", truncate_table_arg.table_name_,
+                                              K(res));
       }
     }
     SERVER_EVENT_ADD("ddl", "truncate table execute finish",
@@ -1892,7 +2197,7 @@ int ObAlterTableExecutor::populate_based_schema_obj_info_(obcall::ObAlterTableAr
   int ret = OB_SUCCESS;
   const uint64_t table_id = alter_table_arg.alter_table_schema_.get_table_id();
   if (OB_INVALID_ID != table_id) {
-    
+
     SMART_VAR(ObSchemaGetterGuard, guard) {
     const ObTableSchema *orig_table = nullptr;
     if (OB_FAIL(ObMultiVersionSchemaService::get_instance().get_runtime_schema_guard(

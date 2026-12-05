@@ -32,6 +32,7 @@
 #include "sql/optimizer/ob_log_select_into.h"
 #include "sql/optimizer/ob_log_expr_values.h"
 #include "sql/optimizer/ob_log_function_table.h"
+#include "sql/optimizer/ob_log_file_scan.h"
 #include "sql/optimizer/ob_log_json_table.h"
 #include "sql/rewrite/ob_transform_utils.h"
 #include "sql/optimizer/ob_log_exchange.h"
@@ -2254,6 +2255,38 @@ int ObLogPlan::allocate_function_table_path(FunctionTablePath *func_table_path,
   return ret;
 }
 
+int ObLogPlan::allocate_file_table_path(FileTablePath *file_table_path,
+                                        ObLogicalOperator *&out_access_path_op)
+{
+  int ret = OB_SUCCESS;
+  ObLogFileScan *op = nullptr;
+  const TableItem *table_item = nullptr;
+  if (OB_ISNULL(file_table_path) || OB_ISNULL(get_stmt())
+      || OB_ISNULL(table_item = get_stmt()->get_table_item_by_id(file_table_path->table_id_))
+      || OB_ISNULL(table_item->file_table_def_)) {
+    ret = OB_ERR_UNEXPECTED;
+    LOG_WARN("invalid file table path", K(ret), KP(file_table_path), KP(table_item));
+  } else if (OB_ISNULL(op = static_cast<ObLogFileScan *>(
+                         get_log_op_factory().allocate(*this, LOG_FILE_SCAN)))) {
+    ret = OB_ALLOCATE_MEMORY_FAILED;
+    LOG_WARN("failed to allocate file scan operator", K(ret));
+  } else {
+    op->set_table_id(file_table_path->table_id_);
+    op->set_table_name(table_item->get_table_name());
+    op->set_file_table_def(table_item->file_table_def_);
+    if (OB_FAIL(append(op->get_filter_exprs(), file_table_path->filter_))) {
+      LOG_WARN("failed to append file filters", K(ret));
+    } else if (OB_FAIL(op->compute_property(file_table_path))) {
+      LOG_WARN("failed to compute file scan property", K(ret));
+    } else if (OB_FAIL(op->pick_out_startup_filters())) {
+      LOG_WARN("failed to pick file startup filters", K(ret));
+    } else {
+      out_access_path_op = op;
+    }
+  }
+  return ret;
+}
+
 int ObLogPlan::allocate_json_table_path(JsonTablePath *json_table_path,
                                         ObLogicalOperator *&out_access_path_op)
 {
@@ -3502,6 +3535,11 @@ int ObLogPlan::create_plan_tree_from_path(Path *path,
       FunctionTablePath *func_table_path = static_cast<FunctionTablePath *>(path);
       if (OB_FAIL(allocate_function_table_path(func_table_path, op))) {
       } else { /* Do nothing */ }
+    } else if (path->is_file_table_path()) {
+      FileTablePath *file_table_path = static_cast<FileTablePath *>(path);
+      if (OB_FAIL(allocate_file_table_path(file_table_path, op))) {
+        LOG_WARN("failed to allocate file table path", K(ret));
+      }
     } else if (path->is_json_table_path()) {
       JsonTablePath *json_table_path = static_cast<JsonTablePath *>(path);
       if (OB_FAIL(allocate_json_table_path(json_table_path, op))) {
@@ -6833,10 +6871,17 @@ int ObLogPlan::allocate_select_into_as_top(ObLogicalOperator *&old_top)
       select_into->set_escaped_cht(into_item->escaped_cht_);
       select_into->set_cs_type(into_item->cs_type_);
       select_into->set_external_properties(into_item->external_properties_);
-      select_into->set_child(ObLogicalOperator::first_child, old_top);
-      // compute property
-      if (OB_FAIL(select_into->compute_property())) {
+      if (OB_FAIL(select_into->set_copy_options(into_item->is_copy_, into_item->write_header_,
+                                                into_item->copy_nullstr_,
+                                                into_item->copy_header_names_))) {
+        LOG_WARN("failed to set COPY options", K(ret));
       } else {
+        select_into->set_child(ObLogicalOperator::first_child, old_top);
+      }
+      // compute property
+      if (OB_SUCC(ret) && OB_FAIL(select_into->compute_property())) {
+        LOG_WARN("failed to compute equal set", K(ret));
+      } else if (OB_SUCC(ret)) {
         old_top = select_into;
       }
     }
@@ -12429,52 +12474,39 @@ int ObLogPlan::prepare_ivf_vector_index_scan(ObSchemaGetterGuard *schema_guard,
     uint64_t pq_cid_pid_tid = OB_INVALID_ID;
     ObVecIndexInfo &vc_info = table_scan->get_vector_index_info();
     if (vc_info.is_ivf_flat_scan()) {
-      if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFFLAT_CENTROID_LOCAL,
-                                                          vec_col_id,
-                                                          center_id_tid))) {
-      } else if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFFLAT_CID_VECTOR_LOCAL,
-                                                          vec_col_id,
-                                                          cid_vec_tid))) {
-      } else if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFFLAT_ROWKEY_CID_LOCAL,
-                                                          vec_col_id,
-                                                          rowkey_cid_tid))) {
+      if (OB_FAIL(ObVectorIndexUtil::get_latest_avaliable_index_tids_for_ivf(schema_guard,
+                                                                           table_schema,
+                                                                           vec_col_id,
+                                                                           ObVectorIndexAlgorithmType::VIAT_IVF_FLAT,
+                                                                           center_id_tid,
+                                                                           cid_vec_tid,
+                                                                           rowkey_cid_tid,
+                                                                           sq_meta_tid))) {
+        LOG_WARN("fail to get ivf index tid", K(ret), K(vec_col_id));
       } else if (center_id_tid == OB_INVALID_ID || cid_vec_tid == OB_INVALID_ID || rowkey_cid_tid == OB_INVALID_ID) {
         ret = OB_ERR_UNEXPECTED;
+        LOG_WARN("failed to init aux table id", K(ret), K(center_id_tid), K(cid_vec_tid),
+                 K(rowkey_cid_tid), "table_id", table_schema.get_table_id());
       // do not change push order, should be same as ObVectorAuxTableIdx
       } else if (OB_FAIL(vc_info.aux_table_id_.push_back(center_id_tid))) {
       } else if (OB_FAIL(vc_info.aux_table_id_.push_back(cid_vec_tid))) {
       } else if (OB_FAIL(vc_info.aux_table_id_.push_back(rowkey_cid_tid))) {
       }
     } else if (vc_info.is_ivf_sq_scan()) {
-      if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFSQ8_CENTROID_LOCAL,
-                                                          vec_col_id,
-                                                          center_id_tid))) {
-      } else if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFSQ8_CID_VECTOR_LOCAL,
-                                                          vec_col_id,
-                                                          cid_vec_tid))) {
-      } else if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFSQ8_ROWKEY_CID_LOCAL,
-                                                          vec_col_id,
-                                                          rowkey_cid_tid))) {
-      } else if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFSQ8_META_LOCAL,
-                                                          vec_col_id,
-                                                          sq_meta_tid))) {
+      if (OB_FAIL(ObVectorIndexUtil::get_latest_avaliable_index_tids_for_ivf(schema_guard,
+                                                                            table_schema,
+                                                                            vec_col_id,
+                                                                            ObVectorIndexAlgorithmType::VIAT_IVF_SQ8,
+                                                                            center_id_tid,
+                                                                            cid_vec_tid,
+                                                                            rowkey_cid_tid,
+                                                                            sq_meta_tid))) {
+        LOG_WARN("fail to get ivf index tid", K(ret), K(vec_col_id));
       } else if (center_id_tid == OB_INVALID_ID || cid_vec_tid == OB_INVALID_ID
               || rowkey_cid_tid == OB_INVALID_ID || sq_meta_tid == OB_INVALID_ID) {
         ret = OB_ERR_UNEXPECTED;
+        LOG_WARN("failed to init aux table id", K(ret), K(center_id_tid), K(cid_vec_tid),
+                 K(rowkey_cid_tid), K(sq_meta_tid), "table_id", table_schema.get_table_id());
       // do not change push order, should be same as ObVectorAuxTableIdx
       } else if (OB_FAIL(vc_info.aux_table_id_.push_back(center_id_tid))) {
       } else if (OB_FAIL(vc_info.aux_table_id_.push_back(cid_vec_tid))) {
@@ -12482,29 +12514,20 @@ int ObLogPlan::prepare_ivf_vector_index_scan(ObSchemaGetterGuard *schema_guard,
       } else if (OB_FAIL(vc_info.aux_table_id_.push_back(sq_meta_tid))) {
       }
     } else {
-      if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFPQ_CENTROID_LOCAL,
-                                                          vec_col_id,
-                                                          center_id_tid))) {
-      } else if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFPQ_PQ_CENTROID_LOCAL,
-                                                          vec_col_id,
-                                                          pq_id_tid))) {
-      } else if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFPQ_CODE_LOCAL,
-                                                          vec_col_id,
-                                                          pq_code_tid))) {
-      } else if (OB_FAIL(ObVectorIndexUtil::get_vector_index_tid(schema_guard,
-                                                          table_schema,
-                                                          INDEX_TYPE_VEC_IVFPQ_ROWKEY_CID_LOCAL,
-                                                          vec_col_id,
-                                                          pq_cid_pid_tid))) {
+      if (OB_FAIL(ObVectorIndexUtil::get_latest_avaliable_index_tids_for_ivf(schema_guard,
+                                                                            table_schema,
+                                                                            vec_col_id,
+                                                                            ObVectorIndexAlgorithmType::VIAT_IVF_PQ,
+                                                                            center_id_tid,
+                                                                            pq_code_tid,
+                                                                            pq_cid_pid_tid,
+                                                                            pq_id_tid))) {
+        LOG_WARN("fail to get ivf index tid", K(ret), K(vec_col_id));
       } else if (center_id_tid == OB_INVALID_ID || pq_id_tid == OB_INVALID_ID
               || pq_code_tid == OB_INVALID_ID || pq_cid_pid_tid == OB_INVALID_ID) {
         ret = OB_ERR_UNEXPECTED;
+        LOG_WARN("failed to init aux table id", K(ret), K(center_id_tid), K(pq_code_tid),
+                 K(pq_cid_pid_tid), K(pq_id_tid), "table_id", table_schema.get_table_id());
       // do not change push order, should be same as ObVectorAuxTableIdx
       } else if (OB_FAIL(vc_info.aux_table_id_.push_back(center_id_tid))) {
       } else if (OB_FAIL(vc_info.aux_table_id_.push_back(pq_code_tid))) {

@@ -11,6 +11,7 @@ filegroup(
         "devtools/lib/clang/**/include/**",
         "devtools/lib/clang/**/share/**",
         "devtools/lib/gcc/**",
+        "sysroot/**",
     ], allow_empty = True) + [
         "builtin_include_directory_paths",
         "module.modulemap",
@@ -46,6 +47,11 @@ filegroup(
         ),
         allow_empty = True,
     ),
+)
+
+filegroup(
+    name = "dynamic_cpp_runtime",
+    srcs = glob(["devtools/lib64/libstdc++.so", "devtools/lib64/libstdc++.so.*"], exclude = ["**/*-gdb.py"], allow_empty = True),
 )
 
 filegroup(
@@ -88,6 +94,7 @@ cc_toolchain_config(
     name = "local_compile_config",
     abi_libc_version = "glibc",
     abi_version = "@HOST_CPU@",
+    builtin_sysroot = @BUILTIN_SYSROOT@,
     compile_flags = [
         "-Wall",
         "-Wthread-safety",
@@ -164,6 +171,7 @@ cc_toolchain(
     module_map = ":module.modulemap",
     objcopy_files = ":objcopy_files",
     static_runtime_lib = ":static_cpp_runtime",
+    dynamic_runtime_lib = ":dynamic_cpp_runtime",
     strip_files = ":strip_files",
     supports_param_files = 1,
     toolchain_config = ":local_compile_config",
